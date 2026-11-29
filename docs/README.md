@@ -1,0 +1,4 @@
+# Documentação
+
+- [Especificação do módulo financeiro](../specs/financial-module/README.md) — visão, regras de domínio, páginas e decisões em aberto.
+- [Guias de testes](./tests/README.md) — índice dos guias de E2E e testes unitários.
