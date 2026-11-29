@@ -27,4 +27,4 @@ Especificação da feature para encerrar promessas recorrentes e corrigir regist
 
 O passo 2 precede o passo 3: a interface deve chamar regras de domínio já definidas, em vez de implementar efeitos financeiros diretamente. A etapa de baseline/migração deve preceder qualquer alteração no formato persistido.
 
-Esta especificação complementa [Domínio e regras](../01-financial-module/02-dominio-e-regras.md), [Páginas e fluxos](../01-financial-module/03-paginas-e-fluxos.md) e o [plano de evolução v2](../01-financial-module/06-plano-execucao-v2.md). Ela não substitui nem altera o plano original.
+Esta especificação complementa o [domínio vigente](../02-financial-module/02-dominio-e-regras.md), os [fluxos vigentes](../02-financial-module/03-paginas-e-fluxos.md) e o [plano de evolução 02](../02-financial-module/06-plano-execucao.md). Os documentos da iteração 01 são o baseline histórico desta evolução.

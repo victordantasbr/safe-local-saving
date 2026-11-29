@@ -1,25 +1,36 @@
-# Módulo financeiro
+# Iteração 02 — Evolução do módulo financeiro
 
-Especificação do módulo de finanças, acessível em `/finances`, com uso do cofre existente para armazenar e gerenciar os dados financeiros localmente no dispositivo.
+Esta especificação descreve **apenas o que ainda não foi realizado** sobre o
+[módulo financeiro da iteração 01](../01-financial-module/README.md). O 01 já foi implementado e continua valendo
+como baseline para objetivos, arquitetura, cofre, rotas, entidades, `Money`, UUIDv7 e importação CSV.
+
+Os documentos deste diretório não repetem os requisitos, telas ou regras já existentes. Eles registram somente
+diferenças, lacunas identificadas no código atual e mudanças necessárias para esta evolução.
+
+## Entregas desta iteração
+
+- ciclo mensal único compartilhado por finanças e faturas;
+- separação entre saldo realizado e saldo projetado das contas;
+- limite disponível realizado e projetado dos cartões;
+- distinção entre promessa e operação consolidada;
+- fatura efetiva separada da projeção;
+- conciliação entre promessas e operações;
+- vigência futura de recorrências;
+- correção e cancelamento auditável;
+- migração compatível do estado persistido e atualização pontual do CSV.
+
+## Hierarquia das regras
+
+1. Tudo definido no conjunto 01 permanece válido, exceto quando esta iteração estabelece uma correção.
+2. [Domínio desta iteração](./02-dominio-e-regras.md) prevalece sobre conceitos contraditórios do conjunto 01.
+3. Os [fluxos desta iteração](./03-paginas-e-fluxos.md) adaptam páginas já existentes.
+4. O [delta do contrato CSV](./05-contrato-importacao-csv.md) complementa o contrato já implementado no 01.
+5. Os [comportamentos de correção](../03-financial-corrections/README.md) complementam cancelamento e estorno.
 
 ## Documentos
 
-- [Visão e requisitos](./01-visao-e-requisitos.md) — problema, objetivos, escopo e requisitos funcionais.
-- [Domínio e regras](./02-dominio-e-regras.md) — conceitos principais, ciclo financeiro e regras de previsão.
-- [Páginas e fluxos](./03-paginas-e-fluxos.md) — navegação e principais tarefas da pessoa usuária.
-- [Contrato de importação CSV](./05-contrato-importacao-csv.md) — estrutura e validação de planilhas para importação.
-- [Plano de execução original](./06-plano-execucao.md) — proposta inicial, preservada como histórico.
-- [Plano de evolução v2](./06-plano-execucao-v2.md) — iteração baseada no código existente, com inventário do que já foi feito e as lacunas para o novo modelo.
-- [Specs de correção financeira](../02-financial-corrections/README.md) — encerramento de promessas e cancelamento/correção auditável de operações.
-
-## Referência inicial
-
-A planilha compartilhada organiza proventos, saldos, dívidas por cartão e despesas fixas, identificando despesas pagas com cartão ou dinheiro. A especificação transforma essa organização em conceitos e fluxos; não reproduz os valores pessoais da planilha.
-
-## Estado
-
-Regras funcionais e políticas principais de importação validadas pela pessoa usuária.
-
-## Identificadores persistidos
-
-Todas as entidades persistidas usam UUIDv7. Os IDs são únicos entre todas as entidades, mantêm ordem temporal de criação e são validados e regenerados em caso de colisão. IDs fornecidos por CSV também devem ser UUIDv7.
+- [Visão e requisitos](./01-visao-e-requisitos.md) — baseline da iteração, necessidades refinadas e requisitos vigentes.
+- [Domínio e regras](./02-dominio-e-regras.md) — correções ao modelo já implementado e novas invariantes.
+- [Páginas e fluxos](./03-paginas-e-fluxos.md) — alterações nas telas existentes.
+- [Delta do contrato CSV](./05-contrato-importacao-csv.md) — somente campos e validações novos ou alterados.
+- [Plano de evolução](./06-plano-execucao.md) — etapas incrementais sobre o código atual.
