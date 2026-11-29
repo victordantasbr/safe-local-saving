@@ -15,7 +15,7 @@ Contrato inicial para planilhas preparadas para o módulo financeiro. O formato 
 ## Cabeçalho
 
 ```csv
-id,tipo,descricao,valor,data_operacao,ciclo_inicio,ciclo_fatura_inicio,frequencia,meio_pagamento,conta,conta_destino,cartao,parcelas,parcelas_pagas,referencia
+id,tipo,descricao,valor,data_operacao,ciclo_inicio,frequencia,meio_pagamento,conta,conta_destino,cartao,parcelas,parcelas_pagas,referencia
 ```
 
 | Coluna | Regra |
@@ -25,8 +25,7 @@ id,tipo,descricao,valor,data_operacao,ciclo_inicio,ciclo_fatura_inicio,frequenci
 | `descricao` | Obrigatória. Texto curto que identifica a receita, despesa ou operação. |
 | `valor` | Obrigatório. Valor positivo. Em `sincronizacao_saldo`, representa o saldo desejado, não a diferença. |
 | `data_operacao` | Data prevista para receitas/despesas; data efetiva para operações. Obrigatória para operações efetivas e compras. |
-| `ciclo_inicio` | Data inicial do ciclo mensal compartilhado ao qual a linha pertence. Obrigatória para previsões e compras de cartão. Para operações efetivas, pode ficar vazia para atribuição automática pelo ciclo da data ou ser preenchida para escolher outro ciclo. |
-| `ciclo_fatura_inicio` | Ciclo mensal da fatura liquidada; obrigatório para `pagamento_fatura`, vazio para os demais tipos. É distinto do ciclo da operação quando a fatura é paga em um ciclo posterior. |
+| `ciclo_inicio` | Data inicial do ciclo ao qual a linha pertence. Obrigatória para previsões e compras de cartão. Para operações efetivas, pode ficar vazia para atribuição automática pelo ciclo da data ou ser preenchida para escolher outro ciclo. |
 | `frequencia` | Usada apenas por `receita_prevista` e `despesa_prevista`: `por_ciclo` ou `uma_vez`. |
 | `meio_pagamento` | Usada por despesas previstas e pagamentos: `dinheiro` ou `cartao`. |
 | `conta` | Nome de uma conta já cadastrada. Obrigatória quando a linha recebe ou movimenta dinheiro de/para uma conta. |
@@ -44,15 +43,14 @@ id,tipo,descricao,valor,data_operacao,ciclo_inicio,ciclo_fatura_inicio,frequenci
 | `despesa_prevista` | Obrigação estimada. Exige `descricao`, `valor`, `ciclo_inicio`, `frequencia`, `meio_pagamento` e o destino correspondente: `conta` para `dinheiro` ou `cartao` para `cartao`. |
 | `recebimento` | Entrada efetiva. Exige `descricao`, `valor`, `data_operacao` e `conta`. |
 | `pagamento` | Saída efetiva ou liquidação de uma obrigação. Exige `descricao`, `valor`, `data_operacao` e `meio_pagamento`; informe `conta` para `dinheiro` ou `cartao` para `cartao`. `referencia` pode apontar para a previsão liquidada. |
-| `compra_cartao` | Compra consolidada efetivamente realizada. Exige `descricao`, `valor`, `data_operacao`, `ciclo_inicio` e `cartao`. `parcelas` define a quantidade total; `parcelas_pagas` permite importar uma compra em andamento. O valor informado é o total original da compra; as parcelas futuras compõem as faturas dos ciclos correspondentes. Promessas ainda não realizadas devem ser importadas como `despesa_prevista`. |
-| `pagamento_fatura` | Liquidação integral de uma fatura mensal. Exige `descricao`, `valor`, `data_operacao`, `ciclo_inicio` da operação, `ciclo_fatura_inicio` da fatura liquidada, `conta` pagadora e `cartao`. O valor deve corresponder ao total da fatura identificada. |
+| `compra_cartao` | Compra efetiva ou compromisso lançado em cartão. Exige `descricao`, `valor`, `data_operacao`, `ciclo_inicio` e `cartao`. `parcelas` define a quantidade total; `parcelas_pagas` permite importar uma compra em andamento. O valor informado é o total original da compra, dividido igualmente entre as parcelas. |
+| `pagamento_fatura` | Liquidação integral da fatura. Exige `descricao`, `valor`, `data_operacao`, `conta` pagadora e `cartao`. O valor deve corresponder ao total da fatura a pagar. |
 | `transferencia` | Movimentação entre contas próprias. Exige `descricao`, `valor`, `data_operacao`, `conta` de origem e `conta_destino`. As contas devem ser diferentes. |
-| `sincronizacao_saldo` | Ajuste para alinhar o saldo realizado da conta ou o limite disponível do cartão ao valor observado. Exige `descricao`, `valor` (saldo desejado), `data_operacao` e exatamente um destino: `conta` ou `cartao`. O sistema cria uma operação pela diferença, sem sobrescrever o histórico. |
+| `sincronizacao_saldo` | Ajuste para alinhar o saldo projetado a um saldo observado. Exige `descricao`, `valor` (saldo desejado), `data_operacao` e exatamente um destino: `conta` ou `cartao`. O sistema cria uma operação pela diferença, sem sobrescrever o histórico. |
 
 ## Ciclos, recorrência e parcelas
 
 - `por_ciclo` cria uma previsão em cada ciclo futuro aplicável, a partir de `ciclo_inicio`; a previsão recorrente tem frequência de uma vez por ciclo.
-- Todos os ciclos são mensais e usam a mesma data de início configurada para projeções financeiras e faturas de cartão. `ciclo_inicio` identifica o ciclo mensal pelo seu primeiro dia; a interface o rotula pelo mês/ano em que termina.
 - `uma_vez` cria uma única previsão no ciclo indicado.
 - Para uma compra nova (`parcelas_pagas=0`), a primeira parcela fica em `ciclo_inicio`. Para uma compra em andamento, `ciclo_inicio` é o ciclo da próxima parcela não paga.
 - Cada parcela é estimada em um ciclo consecutivo. A aplicação deve distribuir centavos restantes entre as parcelas para que a soma corresponda exatamente ao valor total.
@@ -79,11 +77,11 @@ id,tipo,descricao,valor,data_operacao,ciclo_inicio,ciclo_fatura_inicio,frequenci
 ## Exemplo ilustrativo
 
 ```csv
-id,tipo,descricao,valor,data_operacao,ciclo_inicio,ciclo_fatura_inicio,frequencia,meio_pagamento,conta,conta_destino,cartao,parcelas,parcelas_pagas,referencia
-income-001,receita_prevista,Salário,11000.00,,2027-01-05,,por_ciclo,,Conta principal,,,,,
-expense-001,despesa_prevista,Aluguel,2100.00,,2027-01-05,,por_ciclo,dinheiro,Conta principal,,,,,
-expense-002,despesa_prevista,Combustível,500.00,,2027-01-05,,por_ciclo,cartao,,,"Cartão pessoal",,,
-purchase-001,compra_cartao,Fatura,723.95,2026-12-20,2027-01-05,,,"","","","Cartão compartilhado",1,0,
+id,tipo,descricao,valor,data_operacao,ciclo_inicio,frequencia,meio_pagamento,conta,conta_destino,cartao,parcelas,parcelas_pagas,referencia
+income-001,receita_prevista,Salário,11000.00,,2027-01-05,por_ciclo,,Conta principal,,,,,
+expense-001,despesa_prevista,Aluguel,2100.00,,2027-01-05,por_ciclo,dinheiro,Conta principal,,,,,
+expense-002,despesa_prevista,Combustível,500.00,,2027-01-05,por_ciclo,cartao,,,"Cartão pessoal",,,
+purchase-001,compra_cartao,Fatura,723.95,2026-12-20,2027-01-05,,,,,"Cartão compartilhado",1,0,
 ```
 
 Os nomes e valores deste exemplo são fictícios. O exemplo de despesa em cartão exige informar o cartão real existente no cofre antes da importação.

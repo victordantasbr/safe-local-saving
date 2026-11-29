@@ -13,69 +13,67 @@ Estrutura inicial de navegação sob `/finances`.
 - `/finances/accounts` — contas e saldos projetados.
 - `/finances/operations` — recebimentos, pagamentos, transferências e sincronizações.
 - `/finances/import` — importação de CSV.
-- `/finances/settings` — dia de início do ciclo mensal compartilhado.
+- `/finances/settings` — periodicidade e data inicial dos ciclos.
 
 ## Resumo do ciclo (`/finances`)
 
 Deve responder rapidamente:
 
-- Quanto está prometido entrar ou sair?
-- Quais operações consolidadas já ocorreram e liquidaram essas promessas?
-- Qual é o saldo realizado e qual é o saldo projetado das contas?
-- Qual é o limite disponível realizado e projetado dos cartões?
-- Há risco de saldo ou limite projetado insuficiente?
+- Quanto está previsto entrar?
+- Quanto está previsto sair e quanto já foi pago?
+- Quanto há disponível ou projetado ao fim do ciclo?
+- Há risco de saldo insuficiente? Qual o valor e quais obrigações contribuem para isso?
 
 Elementos sugeridos:
 
 - Seletor de ciclo.
 - Seletor em formato de carrossel para ciclos passados, atual e futuros estimados.
-- Rótulo de ciclo no formato `MM/AAAA`, pelo mês/ano em que termina, com seletor de ciclo e botões para avançar/recuar um ciclo.
-- Promessas de entrada e saída, com valores liquidados e ainda pendentes.
-- Saldo realizado e projetado por conta; limite disponível realizado e projetado por cartão.
+- Entradas e saídas previstas, saldo projetado por conta e obrigação por cartão.
+- Indicadores de recebido/pago versus pendente.
 - Aviso de projeção negativa ou insuficiente.
 - Próximos recebimentos e operações planejadas.
 - Alerta de saldo projetado negativo e acesso rápido para registrar uma operação.
 
 ## Contas a pagar (`/finances/payables`)
 
-Lista de promessas de saída com descrição, valor estimado, ciclo, origem (recorrência ou avulsa), meio de pagamento e valor ainda não liquidado. Não exibe vencimentos. Filtros: ciclo, pendente/parcial/liquidada, conta e cartão.
+Lista de obrigações com descrição, valor estimado, ciclo, origem (recorrência ou avulsa), meio de pagamento e valor ainda não liquidado. Não exibe vencimentos. Filtros: ciclo, pendente/parcial/paga, conta e cartão.
 
 Fluxo de pagamento:
 
-1. Abrir uma promessa de saída.
-2. Quando o evento ocorrer, informar o valor e a data efetivos (hoje por padrão, editável) e escolher dinheiro/conta ou cartão.
-3. Confirmar uma operação consolidada: dinheiro reduz o saldo realizado da conta; compra reduz o limite disponível realizado do cartão.
-4. Liquidar a promessa total ou parcialmente e atualizar a projeção sem contar duas vezes o valor consolidado.
+1. Abrir uma obrigação estimada.
+2. Informar valor e data efetivos (hoje por padrão, editável) e escolher dinheiro/conta ou cartão.
+3. Se dinheiro, criar saída na conta escolhida; se cartão, criar uma compra no cartão escolhido.
+4. Atualizar o valor liquidado e o saldo projetado; permitir repetir o fluxo para pagamentos parciais.
 
-O pagamento efetivo e integral da fatura é um fluxo separado: reduz o saldo realizado da conta e aumenta o limite disponível realizado do cartão. A fatura é fechada por cartão ao final do ciclo mensal compartilhado e o pagamento referencia o ciclo da fatura liquidada.
+Pagamento de fatura é um fluxo separado, sempre integral, da conta para o cartão.
 
 ## Receitas (`/finances/income`)
 
-Permite criar promessas de receita avulsas ou recorrentes (uma ocorrência por ciclo), com descrição, valor estimado e ciclo/data esperada. Quando a receita realmente for recebida, registrar uma operação consolidada de entrada na conta; o valor efetivo pode diferir da estimativa.
+Permite criar receitas avulsas ou recorrentes (uma por ciclo), com descrição, valor estimado e ciclo/data esperada. Registrar recebimento cria uma operação de entrada em uma conta; o valor efetivo pode diferir do previsto.
 
 ## Despesas (`/finances/expenses`)
 
-Permite criar promessas de despesas recorrentes (uma ocorrência por ciclo) e avulsas, com descrição, valor estimado, ciclo/data e meio preferido. Promessas no cartão compõem o limite disponível projetado. Quando a cobrança realmente ocorrer, registrar a operação consolidada correspondente e conciliá-la com a promessa, sem duplicá-la. Uma regra recorrente de cobrança no cartão não consolida automaticamente as ocorrências futuras; a data efetiva e o ciclo podem ser distintos.
+Permite criar despesas recorrentes (uma por ciclo) e avulsas, com descrição, valor estimado, ciclo/data e meio preferido. Despesas previstas para cartão já compõem a projeção do cartão. Registrar pagamento cria uma saída na conta ou uma compra no cartão e concilia a previsão, sem duplicá-la; a data e o ciclo podem ser distintos.
 
 ## Cartões (`/finances/cards`)
 
-Lista cartões com limite disponível realizado e projetado, além de operações, promessas e faturas por ciclo. Cada fatura mensal reúne compras consolidadas avulsas e recorrentes, além das parcelas de compras parceladas devidas naquele ciclo. Promessas de novas compras aparecem somente na projeção. Uma compra consolidada reduz o limite disponível pelo valor total uma única vez; parcelas futuras não voltam a reduzi-lo. O pagamento integral da fatura reduz a conta pagadora e recompõe o limite disponível, referenciando o ciclo da fatura e mantendo a data efetiva do pagamento. Não há calendário separado nem vencimentos individuais por cartão.
+Lista cartões e compras por ciclo, detalhadas ou agregadas como “Fatura”. Permite cadastrar compras parceladas em todos os cartões, com ciclo da primeira parcela, quantidade total e parcelas já pagas quando aplicável. O pagamento integral da fatura transfere o valor da conta para o cartão. Datas de fechamento/vencimento não são configuradas.
 
 ## Contas (`/finances/accounts`)
 
-Lista as contas e seus saldos realizados e projetados. Permite criar contas e transferir dinheiro entre elas. A sincronização registra um ajuste pontual entre o saldo realizado calculado e o observado; não cria promessa recorrente.
+Lista as contas e os saldos projetados. Permite criar contas e transferir dinheiro entre elas. A sincronização solicita o saldo observado e registra como operação o ajuste entre o projetado e o informado.
 
 ## Operações (`/finances/operations`)
 
-Histórico cronológico somente de operações consolidadas: recebimentos, pagamentos, compras de cartão, pagamentos de fatura, transferências e ajustes. A data da operação é hoje por padrão e editável; o ciclo pode ser selecionado separadamente. Promessas e regras recorrentes são consultadas separadamente e não alteram o saldo realizado.
+Histórico cronológico de recebimentos, pagamentos, compras, pagamentos de fatura, transferências e ajustes. A data da operação é hoje por padrão e editável; o ciclo pode ser selecionado separadamente.
 
 ## Ciclos (`/finances/cycles`)
 
-Permite navegar em ciclos mensais anteriores e avançar quantos ciclos futuros forem necessários. Ciclos futuros são estimativas calculadas a partir das promessas recorrentes e avulsas ainda não liquidadas e dos compromissos parcelados de compras já consolidadas. Cada ciclo é compartilhado pelas projeções financeiras e pelas faturas dos cartões.
+Permite navegar em ciclos anteriores e avançar quantos ciclos futuros forem necessários. Ciclos futuros são estimativas calculadas a partir das recorrências e parcelas conhecidas.
 
 ## Configurações (`/finances/settings`)
 
-Configura somente a data inicial, que define o dia mensal em que o ciclo compartilhado vira. Não oferece escolha de periodicidade nem configuração de ciclo diferente para cartões. O ciclo é identificado pelo mês/ano em que termina; por exemplo, o período iniciado em 05/10/2026 e que vira em 05/11/2026 é `11/2026`. O pagamento de uma fatura pode ocorrer em outro ciclo; nesse caso, referencia a fatura liquidada e atualiza o saldo da conta no ciclo da data efetiva do pagamento.
+Configura uma data inicial e uma periodicidade (semanal, quinzenal, mensal, bimestral, trimestral, semestral ou anual). Os ciclos refletem o período financeiro em torno do recebimento e pagamento de obrigações, sem manter vencimentos de cartão.
 
 ## Importação CSV (`/finances/import`)
 
