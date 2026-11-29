@@ -11,8 +11,8 @@ Use Node.js 24 LTS (Krypton), conforme definido em `.nvmrc`, e depois instale as
 
 ```sh
 nvm use
-pnpm install
-pnpm dev
+corepack pnpm install
+corepack pnpm dev
 ```
 
 WebAuthn exige contexto seguro: use `localhost` ou HTTPS. A primeira operação registra a Passkey e autentica novamente para obter o resultado PRF. Depois, use **Desbloquear com Passkey** após recarregar ou bloquear. O service worker do PWA armazena os recursos necessários para abrir a aplicação offline; a autenticação PRF continua dependendo do autenticador.
@@ -20,13 +20,25 @@ WebAuthn exige contexto seguro: use `localhost` ou HTTPS. A primeira operação 
 Comandos de validação:
 
 ```sh
-pnpm test
-pnpm test:watch
-pnpm exec playwright install chromium
-pnpm test:e2e
-pnpm typecheck
-pnpm build
+corepack pnpm test
+corepack pnpm test:watch
+corepack pnpm exec playwright install chromium
+corepack pnpm test:e2e
+corepack pnpm typecheck
+corepack pnpm build
 ```
+
+## Deploy no GitHub Pages
+
+O workflow `.github/workflows/deploy-pages.yml` gera os arquivos estáticos e publica-os no GitHub Pages ao atualizar a branch `main` (ou manualmente via `workflow_dispatch`). O endereço do projeto é `https://victordantasbr.github.io/safe-local-saving/`; o prefixo `/safe-local-saving/` é configurado no build para que rotas, recursos e o PWA funcionem no subdiretório.
+
+Na primeira publicação, em **Settings → Pages**, selecione **GitHub Actions** como origem. Para gerar localmente com o mesmo prefixo:
+
+```sh
+NUXT_APP_BASE_URL=/safe-local-saving/ corepack pnpm generate
+```
+
+O resultado fica em `.output/public`.
 
 Os E2E Playwright ficam nos diretórios `e2e/` dos módulos. Em Linux, caso o navegador indique dependências ausentes, instale-as com `pnpm exec playwright install-deps chromium`.
 

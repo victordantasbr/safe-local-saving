@@ -1,8 +1,13 @@
 import tailwindcss from '@tailwindcss/vite'
 
+const appBaseURL = process.env.NUXT_APP_BASE_URL || '/'
+
 export default defineNuxtConfig({
   compatibilityDate: '2025-01-01',
   srcDir: 'app/',
+  app: {
+    baseURL: appBaseURL,
+  },
   css: ['~/assets/css/tailwind.css'],
   devtools: { enabled: true },
   modules: [
@@ -38,10 +43,11 @@ export default defineNuxtConfig({
       theme_color: '#111827',
       background_color: '#111827',
       display: 'standalone',
-      start_url: '/',
+      start_url: appBaseURL,
+      scope: appBaseURL,
     },
     workbox: {
-      navigateFallback: '/',
+      navigateFallback: appBaseURL,
       globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
     },
     devOptions: {
