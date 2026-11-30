@@ -161,4 +161,90 @@ describe('financial store', () => {
     expect(moneyToCents(store.accountBalance(account.id, '2025-01-01'))).toBe(100_00n)
     expect(getPayables(store.$state, '2025-01-01')[0].status).toBe('pending')
   })
+
+  it('ends a recurring forecast inclusively and preserves consolidated history', () => {
+    const store = useFinancialStore()
+    const account = store.addAccount({ name: 'Conta' })
+    const forecast = store.addForecast({
+      description: 'Aluguel',
+      amount: moneyFromDecimal('80.00'),
+      cycleStartDate: '2025-01-01',
+      frequency: 'per-cycle',
+      kind: 'expense',
+      paymentMethod: 'cash',
+      accountId: account.id,
+    })
+    const consolidated = store.recordPayment({
+      description: 'Aluguel',
+      amount: moneyFromDecimal('80.00'),
+      date: '2025-01-05',
+      cycleStartDate: '2025-01-01',
+      method: 'cash',
+      accountId: account.id,
+      forecastId: forecast.id,
+    })
+
+    store.endForecast(forecast.id, '2025-02-01')
+
+    expect(forecast.endCycleStartDate).toBe('2025-02-01')
+    expect(store.operations.some((operation) => operation.id === consolidated.id)).toBe(true)
+  })
+
+  it('cancels duplicate operations and corrects operations atomically', () => {
+    const store = useFinancialStore()
+    const account = store.addAccount({ name: 'Conta A', initialBalance: moneyFromDecimal('100.00') })
+    const destination = store.addAccount({ name: 'Conta B', initialBalance: moneyFromDecimal('0.00') })
+    const original = store.transfer({
+      description: 'Transferência incorreta',
+      amount: moneyFromDecimal('25.00'),
+      date: '2025-01-05',
+      cycleStartDate: '2025-01-01',
+      accountId: account.id,
+      destinationAccountId: destination.id,
+    })
+
+    expect(() => store.cancelOperation(original.id)).not.toThrow()
+    expect(() => store.cancelOperation(original.id)).toThrow(/já está cancelada/)
+
+    const active = store.recordReceipt({
+      description: 'Recebimento incorreto',
+      amount: moneyFromDecimal('10.00'),
+      date: '2025-01-06',
+      cycleStartDate: '2025-01-01',
+      accountId: account.id,
+    })
+    const replacement = store.correctOperation(active.id, {
+      description: 'Recebimento correto',
+      amount: active.amount,
+      date: '2025-01-07',
+      cycleStartDate: '2025-01-01',
+      accountId: destination.id,
+      type: 'receipt',
+    })
+
+    expect(active.status).toBe('cancelled')
+    expect(active.replacementId).toBe(replacement.id)
+    expect(replacement.replacementId).toBe(active.id)
+  })
+
+  it('cancels installment purchases while preserving their records', () => {
+    const store = useFinancialStore()
+    const card = store.addCard({ name: 'Cartão', maximumLimit: moneyFromDecimal('1000.00') })
+    const purchase = store.addCardPurchase({
+      description: 'Compra parcelada',
+      amount: moneyFromDecimal('300.00'),
+      date: '2025-01-03',
+      cycleStartDate: '2025-01-01',
+      cardId: card.id,
+      installments: 3,
+    })
+
+    expect('id' in purchase).toBe(true)
+    if (!('installments' in purchase)) throw new Error('Compra parcelada esperada.')
+    store.cancelPurchase(purchase.id, 'Compra lançada por engano')
+
+    expect(purchase.status).toBe('cancelled')
+    expect(purchase.cancellationReason).toBe('Compra lançada por engano')
+    expect(moneyToCents(store.cardAvailableLimit(card.id, '2025-03-01'))).toBe(100_000n)
+  })
 })

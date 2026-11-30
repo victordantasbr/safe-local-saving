@@ -43,8 +43,22 @@ export default defineNuxtConfig({
       theme_color: '#111827',
       background_color: '#111827',
       display: 'standalone',
-      start_url: appBaseURL,
+      start_url: `${appBaseURL}finances`,
       scope: appBaseURL,
+      icons: [
+        {
+          src: `${appBaseURL}pwa-icon-192.png`,
+          sizes: '192x192',
+          type: 'image/png',
+          purpose: 'any',
+        },
+        {
+          src: `${appBaseURL}pwa-icon-512.png`,
+          sizes: '512x512',
+          type: 'image/png',
+          purpose: 'any maskable',
+        },
+      ],
     },
     workbox: {
       navigateFallback: appBaseURL,

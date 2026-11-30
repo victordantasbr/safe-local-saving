@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PlusIcon, RefreshCwIcon } from '@lucide/vue'
 import CycleSelector from '../../modules/financial/components/CycleSelector.vue'
 import DateInput from '../../modules/financial/components/DateInput.vue'
 import FinancialLockedPanel from '../../modules/financial/components/FinancialLockedPanel.vue'
@@ -7,6 +8,7 @@ import FinancialResourceList from '../../modules/financial/components/FinancialR
 import MoneyInput from '../../modules/financial/components/MoneyInput.vue'
 import { cycleForDate, getCycle, monthlyCycleLabel } from '../../modules/financial/domain/cycles'
 import { formatMoney, moneyFromDecimal } from '../../modules/financial/domain/money'
+import { formatPtBrDate } from '../../modules/financial/domain/ptBrDate'
 import { useFinancialStore } from '../../stores/financial'
 import { useFinancialPersistence } from '../../stores/financialPersistence'
 
@@ -137,7 +139,7 @@ function messageFor(error: unknown, fallback: string) {
     <template v-else>
       <CycleSelector
         :label="monthlyCycleLabel(cycle.startDate)"
-        :date-range="`${cycle.startDate} — ${cycle.endDate}`"
+        :date-range="`${formatPtBrDate(cycle.startDate)} — ${formatPtBrDate(cycle.endDate)}`"
         :estimated="cycle.estimated"
         @change="moveCycle"
       />
@@ -159,7 +161,10 @@ function messageFor(error: unknown, fallback: string) {
               <MoneyInput v-model="openingBalance" required />
             </Label>
             <p class="hint">Este valor será registrado como saldo inicial da conta.</p>
-            <Button type="submit">Criar conta</Button>
+            <Button type="submit">
+              <PlusIcon :size="16" aria-hidden="true" />
+              Criar conta
+            </Button>
           </form>
         </Card>
 
@@ -184,7 +189,10 @@ function messageFor(error: unknown, fallback: string) {
               <DateInput v-model="observationDate" required />
             </Label>
             <p class="hint">A diferença para o saldo projetado será registrada como ajuste, sem apagar operações.</p>
-            <Button type="submit" :disabled="!financial.accounts.some((account) => account.active)">Sincronizar saldo</Button>
+            <Button type="submit" :disabled="!financial.accounts.some((account) => account.active)">
+              <RefreshCwIcon :size="16" aria-hidden="true" />
+              Sincronizar saldo
+            </Button>
           </form>
         </Card>
       </div>

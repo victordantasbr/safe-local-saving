@@ -8,6 +8,7 @@ Especificação da feature para encerrar promessas recorrentes e corrigir regist
 - [Modelo e regras de domínio](./02-modelo-e-regras.md) — ciclo de vida, efeitos no ledger e vínculos entre registros.
 - [Páginas e fluxos](./03-fluxos.md) — interação para encerrar promessas, cancelar operações e registrar estornos.
 - [Cenários de aceitação](./04-cenarios-de-aceitacao.md) — exemplos verificáveis para implementação e testes.
+- [Plano de execução](./05-plano-execucao.md) — baseline do código, etapas, dependências e critérios de pronto.
 
 ## Ordem recomendada
 

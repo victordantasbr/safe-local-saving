@@ -7,6 +7,7 @@ import FinancialResourceList from '../../modules/financial/components/FinancialR
 import { cycleForDate, getCycle, monthlyCycleLabel } from '../../modules/financial/domain/cycles'
 import { cycleTotals, accountBalanceAt, accountBalanceProjectedAt, cardAvailableLimitRealizedAt, cardAvailableLimitProjectedAt } from '../../modules/financial/domain/ledger'
 import { formatMoney } from '../../modules/financial/domain/money'
+import { formatPtBrDate } from '../../modules/financial/domain/ptBrDate'
 import { useFinancialStore } from '../../stores/financial'
 import { useFinancialPersistence } from '../../stores/financialPersistence'
 
@@ -73,7 +74,7 @@ watch(() => financial.settings.cycleStartDate, () => {
     <template v-if="vault.isUnlocked.value">
       <CycleSelector
         :label="monthlyCycleLabel(cycle.startDate)"
-        :date-range="`${cycle.startDate} — ${cycle.endDate}`"
+        :date-range="`${formatPtBrDate(cycle.startDate)} — ${formatPtBrDate(cycle.endDate)}`"
         :estimated="cycle.estimated"
         @change="cycleIndex += $event"
       />

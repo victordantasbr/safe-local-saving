@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PencilIcon, Trash2Icon } from '@lucide/vue'
 import { NuxtLink } from '#components'
 import Button from '../../../components/ui/button/Button.vue'
 
@@ -58,6 +59,7 @@ defineSlots<{
               :aria-label="`Editar ${item.name}`"
               @click="emit('edit', item)"
             >
+              <PencilIcon :size="14" aria-hidden="true" />
               Editar
             </Button>
             <Button
@@ -67,6 +69,7 @@ defineSlots<{
               :aria-label="`Desativar ${item.name}`"
               @click="emit('deactivate', item.id)"
             >
+              <Trash2Icon :size="14" aria-hidden="true" />
               Desativar
             </Button>
           </div>

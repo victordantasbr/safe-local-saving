@@ -5,9 +5,10 @@ import DateInput from '../../modules/financial/components/DateInput.vue'
 import FinancialLockedPanel from '../../modules/financial/components/FinancialLockedPanel.vue'
 import FinancialNavigation from '../../modules/financial/components/FinancialNavigation.vue'
 import MoneyInput from '../../modules/financial/components/MoneyInput.vue'
-import { cycleForDate, getCycle } from '../../modules/financial/domain/cycles'
+import { cycleForDate, getCycle, monthlyCycleLabel } from '../../modules/financial/domain/cycles'
 import { getPayables } from '../../modules/financial/domain/ledger'
 import { formatMoney, moneyFromDecimal } from '../../modules/financial/domain/money'
+import { formatPtBrDate } from '../../modules/financial/domain/ptBrDate'
 import { useFinancialStore } from '../../stores/financial'
 import { useFinancialPersistence } from '../../stores/financialPersistence'
 
@@ -154,6 +155,15 @@ function saveForecastEdit() {
   }
 }
 
+function cancelOccurrence(forecastId: string) {
+  formError.value = ''
+  try {
+    financial.cancelForecastOccurrence(forecastId, cycle.value.startDate)
+  } catch (error) {
+    formError.value = messageFor(error, 'Não foi possível cancelar a ocorrência.')
+  }
+}
+
 function decimalFromMoney(value: string): string {
   const cents = BigInt(value)
   const sign = cents < 0n ? '-' : ''
@@ -189,7 +199,8 @@ function messageFor(error: unknown, fallback: string): string {
 
     <template v-else>
       <CycleSelector
-        :label="`${cycle.startDate} — ${cycle.endDate}`"
+        :label="monthlyCycleLabel(cycle.startDate)"
+        :date-range="`${formatPtBrDate(cycle.startDate)} — ${formatPtBrDate(cycle.endDate)}`"
         :estimated="cycle.estimated"
         @change="moveCycle"
       />
@@ -296,7 +307,8 @@ function messageFor(error: unknown, fallback: string): string {
             </form>
             <div class="item-actions">
               <Button type="button" @click="startEditing(payable.id)" variant="secondary">Editar previsão</Button>
-              <Button type="button" @click="financial.deactivateForecast(payable.id)" variant="destructive">Encerrar previsão</Button>
+              <Button type="button" @click="financial.endForecast(payable.id, cycle.startDate)" variant="destructive">Encerrar desta ocorrência em diante</Button>
+              <Button type="button" @click="cancelOccurrence(payable.id)" variant="outline">Cancelar somente esta ocorrência</Button>
             </div>
             <div class="item-footer">
               <span class="status" :class="payable.status">

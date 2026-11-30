@@ -189,6 +189,19 @@ export function validateFinancialState(value: unknown): FinancialState {
     if (operation.purchaseId !== undefined && !purchaseIds.has(operation.purchaseId)) {
       throw new Error('Operação referencia uma compra inexistente.')
     }
+    if (operation.status === 'cancelled' && !operation.cancelledAt) {
+      throw new Error('Operação cancelada sem data de cancelamento.')
+    }
+    if (operation.replacementId !== undefined && !operations.some((item) => item.id === operation.replacementId)) {
+      throw new Error('Operação referencia uma substituição inexistente.')
+    }
+  }
+  for (const operation of operations) {
+    if (operation.replacementId === undefined) continue
+    const replacement = operations.find((item) => item.id === operation.replacementId)
+    if (!replacement || replacement.replacementId !== operation.id) {
+      throw new Error('A substituição entre operações não é recíproca.')
+    }
   }
   for (const purchase of purchases) {
     if (!cardIds.has(purchase.cardId)) throw new Error('Compra referencia um cartão inexistente.')
@@ -347,9 +360,7 @@ function validateOperations(values: unknown[]): FinancialOperation[] {
     }
     const status = value.status === undefined ? 'active' : value.status
     if (status !== 'active' && status !== 'cancelled') throw new Error('Situação da operação inválida.')
-    if (status === 'cancelled' && (!isString(value.cancelledAt) || !isString(value.cancelledAt))) {
-      // cancelledAt is validated below when ISO date/time is not required to match YYYY-MM-DD.
-    }
+    if (status === 'cancelled' && !isString(value.cancelledAt)) throw new Error('Operação cancelada sem data de cancelamento.')
     if (value.cancelledAt !== undefined && !isString(value.cancelledAt)) throw new Error('Data de cancelamento inválida.')
     if (value.cancellationReason !== undefined && !isString(value.cancellationReason)) throw new Error('Motivo de cancelamento inválido.')
     if (value.invoiceCycleStartDate !== undefined) {
@@ -398,6 +409,10 @@ function validatePurchases(values: unknown[]): InstallmentPurchase[] {
     if (installments.reduce((total, amount) => total + BigInt(amount), 0n) !== BigInt(totalAmount)) {
       throw new Error('A soma das parcelas não corresponde ao total da compra.')
     }
+    const status = value.status === undefined ? 'active' : value.status
+    if (status !== 'active' && status !== 'cancelled') throw new Error('Situação da compra inválida.')
+    if (status === 'cancelled' && !isString(value.cancelledAt)) throw new Error('Compra cancelada sem data de cancelamento.')
+    if (value.cancellationReason !== undefined && !isString(value.cancellationReason)) throw new Error('Motivo da compra inválido.')
     return {
       id: (value.id as string).toLowerCase(),
       description: value.description,

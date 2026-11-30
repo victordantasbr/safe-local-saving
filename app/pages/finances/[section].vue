@@ -5,9 +5,35 @@ import CycleSelector from '../../modules/financial/components/CycleSelector.vue'
 import FinancialLockedPanel from '../../modules/financial/components/FinancialLockedPanel.vue'
 import FinancialNavigation from '../../modules/financial/components/FinancialNavigation.vue'
 import MoneyInput from '../../modules/financial/components/MoneyInput.vue'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../../components/ui/alert-dialog'
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog'
+import { Button } from '../../components/ui/button'
+import { Input } from '../../components/ui/input'
+import { Label } from '../../components/ui/label'
+import { NativeSelect } from '../../components/ui/native-select'
+import { Card } from '../../components/ui/card'
+import { Badge } from '../../components/ui/badge'
 import { cycleForDate, cyclesAround, getCycle, monthlyCycleLabel, type CyclePeriodicity } from '../../modules/financial/domain/cycles'
 import { cycleTotals, getPayables } from '../../modules/financial/domain/ledger'
 import { formatMoney, moneyFromDecimal } from '../../modules/financial/domain/money'
+import { formatPtBrDate } from '../../modules/financial/domain/ptBrDate'
 import { parseAndValidateCsv, type CsvImportResult } from '../../modules/financial/import/csv'
 import { useFinancialStore } from '../../stores/financial'
 import { useFinancialPersistence } from '../../stores/financialPersistence'
@@ -42,6 +68,20 @@ const operationType = ref('')
 const operationAccountId = ref('')
 const operationCardId = ref('')
 const operationCycleStartDate = ref('')
+const operationStatusFilter = ref<'all' | 'active' | 'cancelled'>('all')
+const selectedOperationId = ref('')
+const cancellationReason = ref('')
+const cancellationOpen = ref(false)
+const correctionOpen = ref(false)
+const correctionBusy = ref(false)
+const correctionError = ref('')
+const correctionDescription = ref('')
+const correctionAmount = ref('')
+const correctionDate = ref(new Date().toISOString().slice(0, 10))
+const correctionCycle = ref(cycle.value.startDate)
+const correctionAccountId = ref('')
+const correctionDestinationAccountId = ref('')
+const correctionCardId = ref('')
 const manualType = ref<'receipt' | 'payment' | 'transfer'>('receipt')
 const manualDescription = ref('')
 const manualAmount = ref('')
@@ -85,6 +125,7 @@ const settingDate = ref(financial.settings.cycleStartDate)
 const settingPeriodicity = ref<CyclePeriodicity>('monthly')
 
 const selectedPayable = computed(() => payables.value.find((item) => item.id === selectedPayableId.value))
+const selectedOperation = computed(() => financial.operations.find((item) => item.id === selectedOperationId.value))
 const displayedPayables = computed(() => payables.value.filter((item) =>
   cycleStatus.value === 'all' || item.status === cycleStatus.value,
 ))
@@ -93,6 +134,7 @@ const history = computed(() => financial.operations
   .filter((operation) => !operationAccountId.value || operation.accountId === operationAccountId.value || operation.destinationAccountId === operationAccountId.value)
   .filter((operation) => !operationCardId.value || operation.cardId === operationCardId.value)
   .filter((operation) => !operationCycleStartDate.value || operation.cycleStartDate === operationCycleStartDate.value)
+  .filter((operation) => operationStatusFilter.value === 'all' || (operation.status ?? 'active') === operationStatusFilter.value)
   .sort((left, right) => right.date.localeCompare(left.date) || right.id.localeCompare(left.id)))
 const totals = computed(() => cycleTotals(financial.$state, cycle.value.startDate))
 
@@ -126,6 +168,68 @@ function openPayment(payableId: string) {
   selectedPayableId.value = payableId
   paymentAmount.value = ''
   errorMessage.value = ''
+}
+
+function openCancellation(operationId: string) {
+  selectedOperationId.value = operationId
+  cancellationReason.value = ''
+  cancellationOpen.value = true
+  errorMessage.value = ''
+}
+
+function confirmCancellation() {
+  if (!selectedOperation.value) return
+  try {
+    financial.cancelOperation(selectedOperation.value.id, cancellationReason.value)
+    toast.success('Lançamento cancelado.')
+    cancellationOpen.value = false
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : 'Não foi possível cancelar o lançamento.'
+  }
+}
+
+function openCorrection(operationId: string) {
+  const operation = financial.operations.find((item) => item.id === operationId)
+  if (!operation) return
+  selectedOperationId.value = operationId
+  correctionDescription.value = operation.description
+  correctionAmount.value = decimalFromMoney(operation.amount)
+  correctionDate.value = operation.date
+  correctionCycle.value = operation.cycleStartDate
+  correctionAccountId.value = operation.accountId ?? ''
+  correctionDestinationAccountId.value = operation.destinationAccountId ?? ''
+  correctionCardId.value = operation.cardId ?? ''
+  correctionError.value = ''
+  correctionOpen.value = true
+}
+
+async function confirmCorrection() {
+  const operation = selectedOperation.value
+  if (!operation) return
+  correctionBusy.value = true
+  correctionError.value = ''
+  try {
+    financial.correctOperation(operation.id, {
+      description: correctionDescription.value,
+      amount: moneyFromDecimal(correctionAmount.value),
+      date: correctionDate.value,
+      cycleStartDate: correctionCycle.value,
+      type: operation.type,
+      accountId: correctionAccountId.value || undefined,
+      destinationAccountId: correctionDestinationAccountId.value || undefined,
+      cardId: correctionCardId.value || undefined,
+      forecastId: operation.forecastId,
+      purchaseId: operation.purchaseId,
+      invoiceCycleStartDate: operation.invoiceCycleStartDate,
+      liquidation: operation.liquidation,
+    })
+    toast.success('Lançamento corrigido.')
+    correctionOpen.value = false
+  } catch (error) {
+    correctionError.value = error instanceof Error ? error.message : 'Não foi possível corrigir o lançamento.'
+  } finally {
+    correctionBusy.value = false
+  }
 }
 
 function savePayment() {
@@ -256,6 +360,13 @@ function confirmCsvImport() {
   }
 }
 
+function decimalFromMoney(value: string): string {
+  const cents = BigInt(value)
+  const sign = cents < 0n ? '-' : ''
+  const absolute = cents < 0n ? -cents : cents
+  return `${sign}${absolute / 100n},${(absolute % 100n).toString().padStart(2, '0')}`
+}
+
 async function copyCsvContractPrompt() {
   try {
     await navigator.clipboard.writeText(csvContractPrompt)
@@ -265,6 +376,7 @@ async function copyCsvContractPrompt() {
       ? `Não foi possível copiar o prompt: ${error.message}`
       : 'Não foi possível copiar o prompt para a área de transferência.')
   }
+
 }
 
 function downloadSampleCsv() {
@@ -324,7 +436,7 @@ const descriptions: Record<string, string> = {
       <template v-if="section === 'cycles'">
         <CycleSelector
           :label="monthlyCycleLabel(cycle.startDate)"
-          :date-range="`${cycle.startDate} — ${cycle.endDate}`"
+          :date-range="`${formatPtBrDate(cycle.startDate)} — ${formatPtBrDate(cycle.endDate)}`"
           :estimated="cycle.estimated"
           @change="cycleIndex += $event"
         />
@@ -347,7 +459,7 @@ const descriptions: Record<string, string> = {
       <template v-else-if="section === 'payables'">
         <CycleSelector
           :label="monthlyCycleLabel(cycle.startDate)"
-          :date-range="`${cycle.startDate} — ${cycle.endDate}`"
+          :date-range="`${formatPtBrDate(cycle.startDate)} — ${formatPtBrDate(cycle.endDate)}`"
           :estimated="cycle.estimated"
           @change="cycleIndex += $event"
         />
@@ -487,14 +599,35 @@ const descriptions: Record<string, string> = {
               <option v-for="item in cycles" :key="item.id" :value="item.startDate">{{ item.startDate }}</option>
             </NativeSelect>
           </Label>
+          <Label class="form-label">Situação
+            <NativeSelect v-model="operationStatusFilter" class="w-full">
+              <option value="all">Todas</option>
+              <option value="active">Ativas</option>
+              <option value="cancelled">Canceladas</option>
+            </NativeSelect>
+          </Label>
         </Card>
         <Card as="section" class="panel">
           <h2>Operações por data efetiva</h2>
           <p v-if="!history.length">Nenhuma operação corresponde aos filtros.</p>
           <ul v-else class="operation-list">
             <li v-for="operation in history" :key="operation.id">
-              <div><strong>{{ operation.description }}</strong><small>{{ operation.date }} · Ciclo {{ operation.cycleStartDate }}</small></div>
-              <strong>{{ formatMoney(operation.amount) }}</strong>
+              <div>
+                <strong>{{ operation.description }}</strong>
+                <small>{{ operation.date }} · Ciclo {{ operation.cycleStartDate }}</small>
+                <Badge v-if="operation.status === 'cancelled'" variant="destructive">Cancelada</Badge>
+                <p v-if="operation.status === 'cancelled'" class="cancelled-meta">
+                  Motivo: {{ operation.cancellationReason || 'Não informado' }}
+                  <span v-if="operation.cancelledAt"> · {{ new Date(operation.cancelledAt).toLocaleString() }}</span>
+                </p>
+              </div>
+              <div class="operation-actions">
+                <strong>{{ formatMoney(operation.amount) }}</strong>
+                <template v-if="operation.status !== 'cancelled'">
+                  <Button type="button" variant="outline" size="sm" @click="openCorrection(operation.id)">Corrigir lançamento</Button>
+                  <Button type="button" variant="destructive" size="sm" @click="openCancellation(operation.id)">Cancelar lançamento</Button>
+                </template>
+              </div>
             </li>
           </ul>
         </Card>
@@ -586,6 +719,63 @@ const descriptions: Record<string, string> = {
         <h2>Página não encontrada</h2>
         <NuxtLink to="/finances">Voltar ao resumo</NuxtLink>
       </Card>
+
+      <AlertDialog v-model:open="cancellationOpen">
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cancelar lançamento</AlertDialogTitle>
+            <AlertDialogDescription>
+              {{ selectedOperation?.description }} · {{ selectedOperation ? formatMoney(selectedOperation.amount) : '' }}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <Label class="form-label">Motivo (opcional)<Input v-model="cancellationReason" maxlength="240" /></Label>
+          <p v-if="errorMessage" class="error" role="alert">{{ errorMessage }}</p>
+          <AlertDialogFooter>
+            <AlertDialogCancel as-child><Button type="button" variant="secondary">Voltar</Button></AlertDialogCancel>
+            <AlertDialogAction as-child><Button type="button" variant="destructive" @click="confirmCancellation">Confirmar cancelamento</Button></AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <Dialog v-model:open="correctionOpen">
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Corrigir lançamento</DialogTitle>
+            <DialogDescription>Os dados originais serão cancelados e a substituição será criada atomicamente.</DialogDescription>
+          </DialogHeader>
+          <div v-if="selectedOperation" class="correction-original">
+            <strong>Original</strong>
+            <p>{{ selectedOperation.description }} · {{ formatMoney(selectedOperation.amount) }}</p>
+            <p>{{ selectedOperation.date }} · Ciclo {{ selectedOperation.cycleStartDate }}</p>
+          </div>
+          <div class="correction-form">
+            <Label class="form-label">Nova descrição <Input v-model="correctionDescription" maxlength="160" required /></Label>
+            <Label class="form-label">Novo valor (R$) <MoneyInput v-model="correctionAmount" required /></Label>
+            <Label class="form-label">Nova data efetiva <DateInput v-model="correctionDate" required /></Label>
+            <Label class="form-label">Novo ciclo <DateInput v-model="correctionCycle" required /></Label>
+            <Label v-if="selectedOperation?.accountId" class="form-label">Conta
+              <NativeSelect v-model="correctionAccountId" class="w-full">
+                <option v-for="account in financial.accounts" :key="account.id" :value="account.id">{{ account.name }}</option>
+              </NativeSelect>
+            </Label>
+            <Label v-if="selectedOperation?.destinationAccountId" class="form-label">Conta de destino
+              <NativeSelect v-model="correctionDestinationAccountId" class="w-full">
+                <option v-for="account in financial.accounts" :key="account.id" :value="account.id">{{ account.name }}</option>
+              </NativeSelect>
+            </Label>
+            <Label v-if="selectedOperation?.cardId" class="form-label">Cartão
+              <NativeSelect v-model="correctionCardId" class="w-full">
+                <option v-for="card in financial.cards" :key="card.id" :value="card.id">{{ card.name }}</option>
+              </NativeSelect>
+            </Label>
+          </div>
+          <p v-if="correctionError" class="error" role="alert">{{ correctionError }}</p>
+          <DialogFooter>
+            <DialogClose as-child><Button type="button" variant="secondary" :disabled="correctionBusy">Cancelar correção</Button></DialogClose>
+            <Button type="button" :disabled="correctionBusy" @click="confirmCorrection">Confirmar correção</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </template>
   </main>
 </template>

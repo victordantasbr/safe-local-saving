@@ -5,6 +5,7 @@ import { Toaster } from './components/ui/sonner'
 
 <template>
   <div class="dark min-h-screen">
+    <NuxtPwaManifest />
     <NuxtPage />
     <Toaster
       theme="dark"

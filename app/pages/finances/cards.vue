@@ -8,8 +8,28 @@ import FinancialResourceList from '../../modules/financial/components/FinancialR
 import MoneyInput from '../../modules/financial/components/MoneyInput.vue'
 import { cycleForDate, getCycle, monthlyCycleLabel } from '../../modules/financial/domain/cycles'
 import { formatMoney, moneyFromDecimal } from '../../modules/financial/domain/money'
+import { formatPtBrDate } from '../../modules/financial/domain/ptBrDate'
 import { useFinancialStore } from '../../stores/financial'
 import { useFinancialPersistence } from '../../stores/financialPersistence'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../../components/ui/alert-dialog'
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog'
 
 const financial = useFinancialStore()
 const vault = useFinancialPersistence()
@@ -32,6 +52,15 @@ const invoiceAccountId = ref('')
 const invoiceAmount = ref('')
 const invoiceDate = ref(todayLocal())
 const invoiceCycleStartDate = ref('')
+const purchaseCancelOpen = ref(false)
+const purchaseCancelId = ref('')
+const purchaseCancelReason = ref('')
+const creditOpen = ref(false)
+const creditPurchaseId = ref('')
+const creditAmount = ref('')
+const creditDate = ref(todayLocal())
+const creditCycle = ref('')
+const creditError = ref('')
 const cycleIndex = ref(cycleForDate(
   financial.settings.cycleStartDate,
   'monthly',
@@ -169,6 +198,54 @@ function payInvoice() {
   }
 }
 
+function openPurchaseCancellation(purchaseId: string) {
+  purchaseCancelId.value = purchaseId
+  purchaseCancelReason.value = ''
+  purchaseCancelOpen.value = true
+  errorMessage.value = ''
+}
+
+function confirmPurchaseCancellation() {
+  try {
+    financial.cancelPurchase(purchaseCancelId.value, purchaseCancelReason.value)
+    toast.success('Compra cancelada.')
+    purchaseCancelOpen.value = false
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : 'Não foi possível cancelar a compra.'
+  }
+}
+
+function openCredit(purchaseId: string) {
+  const purchase = financial.purchases.find((item) => item.id === purchaseId)
+  if (!purchase) return
+  creditPurchaseId.value = purchaseId
+  creditAmount.value = ''
+  creditDate.value = todayLocal()
+  creditCycle.value = cycle.value.startDate
+  creditError.value = ''
+  creditOpen.value = true
+}
+
+function confirmCredit() {
+  const purchase = financial.purchases.find((item) => item.id === creditPurchaseId.value)
+  if (!purchase) return
+  creditError.value = ''
+  try {
+    financial.registerCardCredit({
+      description: `Estorno: ${purchase.description}`,
+      amount: moneyFromDecimal(creditAmount.value),
+      date: creditDate.value,
+      cycleStartDate: creditCycle.value,
+      cardId: purchase.cardId,
+      purchaseId: purchase.id,
+    })
+    toast.success('Estorno registrado.')
+    creditOpen.value = false
+  } catch (error) {
+    creditError.value = error instanceof Error ? error.message : 'Não foi possível registrar o estorno.'
+  }
+}
+
 function todayLocal() {
   const date = new Date()
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
@@ -202,7 +279,7 @@ function messageFor(error: unknown, fallback: string) {
       </p>
       <CycleSelector
         :label="monthlyCycleLabel(cycle.startDate)"
-        :date-range="`${cycle.startDate} — ${cycle.endDate}`"
+        :date-range="`${formatPtBrDate(cycle.startDate)} — ${formatPtBrDate(cycle.endDate)}`"
         :estimated="cycle.estimated"
         @change="moveCycle"
       />
@@ -320,6 +397,26 @@ function messageFor(error: unknown, fallback: string) {
       </div>
 
       <Card as="section" class="panel card-panel">
+        <h2>Compras parceladas</h2>
+        <p v-if="!financial.purchases.length" class="hint">Nenhuma compra parcelada registrada.</p>
+        <ul v-else class="purchase-list">
+          <li v-for="purchase in financial.purchases" :key="purchase.id" class="purchase-item">
+            <div>
+              <strong>{{ purchase.description }}</strong>
+              <p>{{ formatMoney(purchase.totalAmount) }} · {{ purchase.installments.length }} parcelas · {{ purchase.status === 'cancelled' ? 'Cancelada' : 'Ativa' }}</p>
+              <p v-if="purchase.status === 'cancelled'" class="hint">
+                Motivo: {{ purchase.cancellationReason || 'Não informado' }}
+              </p>
+            </div>
+            <div v-if="purchase.status !== 'cancelled'" class="purchase-actions">
+              <Button type="button" variant="outline" @click="openCredit(purchase.id)">Registrar estorno/crédito</Button>
+              <Button type="button" variant="destructive" @click="openPurchaseCancellation(purchase.id)">Cancelar compra</Button>
+            </div>
+          </li>
+        </ul>
+      </Card>
+
+      <Card as="section" class="panel card-panel">
         <FinancialResourceList
           title="Cartões cadastrados"
           empty-message="Nenhum cartão cadastrado."
@@ -340,6 +437,42 @@ function messageFor(error: unknown, fallback: string) {
         </FinancialResourceList>
       </Card>
     </template>
+
+    <AlertDialog v-model:open="purchaseCancelOpen">
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Cancelar compra parcelada</AlertDialogTitle>
+          <AlertDialogDescription>
+            A compra será mantida no histórico como cancelada e suas parcelas futuras deixarão de compor o limite e as faturas.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <Label class="form-label">Motivo (opcional)<Input v-model="purchaseCancelReason" maxlength="240" /></Label>
+        <p v-if="errorMessage" class="error" role="alert">{{ errorMessage }}</p>
+        <AlertDialogFooter>
+          <AlertDialogCancel as-child><Button type="button" variant="secondary">Voltar</Button></AlertDialogCancel>
+          <AlertDialogAction as-child><Button type="button" variant="destructive" @click="confirmPurchaseCancellation">Confirmar cancelamento</Button></AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    <Dialog v-model:open="creditOpen">
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Registrar estorno/crédito</DialogTitle>
+          <DialogDescription>A compra original permanece ativa e o crédito será aplicado ao ciclo informado.</DialogDescription>
+        </DialogHeader>
+        <div class="form-grid">
+          <Label class="form-label">Valor devolvido (R$)<MoneyInput v-model="creditAmount" required /></Label>
+          <Label class="form-label">Data efetiva<DateInput v-model="creditDate" required /></Label>
+          <Label class="form-label">Ciclo do crédito<DateInput v-model="creditCycle" required /></Label>
+        </div>
+        <p v-if="creditError" class="error" role="alert">{{ creditError }}</p>
+        <DialogFooter>
+          <DialogClose as-child><Button type="button" variant="secondary">Cancelar</Button></DialogClose>
+          <Button type="button" @click="confirmCredit">Registrar estorno</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </main>
 </template>
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ChevronLeftIcon, ChevronRightIcon } from '@lucide/vue'
 import Card from '../../../components/ui/card/Card.vue'
 import Button from '../../../components/ui/button/Button.vue'
 
@@ -15,18 +16,26 @@ const emit = defineEmits<{
 
 <template>
   <Card as="section" class="cycle-selector" aria-label="Ciclo selecionado">
-    <Button aria-label="Ciclo anterior" variant="secondary" @click="emit('change', -1)">←</Button>
+    <Button aria-label="Ciclo anterior" variant="secondary" size="icon" @click="emit('change', -1)">
+      <ChevronLeftIcon :size="16" aria-hidden="true" />
+    </Button>
     <div>
-      <p class="eyebrow">{{ estimated ? 'Estimativa' : 'Ciclo configurado' }}</p>
-      <h2>{{ label }} <small v-if="dateRange">{{ dateRange }}</small></h2>
+      <p class="eyebrow">{{ estimated ? 'Futuro' : 'Ciclo' }}</p>
+      <h2>
+        {{ label }} <br/>
+        <small v-if="dateRange">{{ dateRange }}</small>
+      </h2>
     </div>
-    <Button aria-label="Próximo ciclo" variant="secondary" @click="emit('change', 1)">→</Button>
+    <Button aria-label="Próximo ciclo" variant="secondary" size="icon" @click="emit('change', 1)">
+      <ChevronRightIcon :size="16" aria-hidden="true" />
+    </Button>
   </Card>
 </template>
 
 <style scoped>
 .cycle-selector {
   display: flex;
+  flex-direction: row;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);

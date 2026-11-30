@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import type { Component } from 'vue'
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Button from '../../../components/ui/button/Button.vue'
 
 defineProps<{
-  items: Array<{ path: string; label: string }>
+  items: Array<{ path: string; label: string; icon?: Component }>
   label: string
 }>()
 
@@ -71,6 +72,7 @@ onBeforeUnmount(() => {
     >
       <Button v-for="item in items" :key="item.path" as-child variant="ghost" size="sm">
         <NuxtLink :to="item.path" exact-active-class="active">
+          <component :is="item.icon" v-if="item.icon" :size="14" aria-hidden="true" />
           {{ item.label }}
         </NuxtLink>
       </Button>

@@ -119,28 +119,63 @@ export const useFinancialStore = defineStore('financial', {
       if (operation.type === 'transfer') {
         if (!operation.accountId || !operation.destinationAccountId) throw new Error('Transferência inválida.')
       }
-      operation.status = 'cancelled'
-      operation.cancelledAt = new Date().toISOString()
-      operation.cancellationReason = reason?.trim() || undefined
-      const purchase = operation.purchaseId ? this.purchases.find((item) => item.id === operation.purchaseId) : undefined
-      if (purchase) {
-        purchase.status = 'cancelled'
-        purchase.cancelledAt = operation.cancelledAt
-        purchase.cancellationReason = operation.cancellationReason
+      const snapshot = JSON.parse(JSON.stringify(this.$state)) as FinancialState
+      try {
+        operation.status = 'cancelled'
+        operation.cancelledAt = new Date().toISOString()
+        operation.cancellationReason = reason?.trim() || undefined
+        const purchase = operation.purchaseId ? this.purchases.find((item) => item.id === operation.purchaseId) : undefined
+        if (purchase) {
+          purchase.status = 'cancelled'
+          purchase.cancelledAt = operation.cancelledAt
+          purchase.cancellationReason = operation.cancellationReason
+        }
+        this.$state = validateFinancialState(this.$state)
+      } catch (error) {
+        this.$state = snapshot
+        throw error
       }
       return operation
+    },
+    cancelPurchase(id: string, reason?: string) {
+      const purchase = this.purchases.find((item) => item.id === id)
+      if (!purchase) throw new Error('Compra inexistente.')
+      if (purchase.status === 'cancelled') throw new Error('Esta compra já está cancelada.')
+      const linkedOperation = this.operations.find((item) => item.purchaseId === id && item.status !== 'cancelled')
+      const snapshot = JSON.parse(JSON.stringify(this.$state)) as FinancialState
+      try {
+        const cancelledAt = new Date().toISOString()
+        purchase.status = 'cancelled'
+        purchase.cancelledAt = cancelledAt
+        purchase.cancellationReason = reason?.trim() || undefined
+        if (linkedOperation) {
+          linkedOperation.status = 'cancelled'
+          linkedOperation.cancelledAt = cancelledAt
+          linkedOperation.cancellationReason = reason?.trim() || undefined
+        }
+        this.$state = validateFinancialState(this.$state)
+      } catch (error) {
+        this.$state = snapshot
+        throw error
+      }
+      return purchase
     },
     correctOperation(id: string, replacementInput: Omit<FinancialState['operations'][number], 'id' | 'status' | 'cancelledAt' | 'cancellationReason' | 'replacementId'>) {
       const original = this.operations.find((item) => item.id === id)
       if (!original) throw new Error('Operação inexistente.')
       if (original.status === 'cancelled') throw new Error('Esta operação já está cancelada.')
-      const draft = this.$state
-      const replacement = this.addOperation({ ...replacementInput, replacementId: id })
-      original.status = 'cancelled'
-      original.cancelledAt = new Date().toISOString()
-      original.replacementId = replacement.id
-      void draft
-      return replacement
+      const snapshot = JSON.parse(JSON.stringify(this.$state)) as FinancialState
+      try {
+        const replacement = this.addOperation({ ...replacementInput, status: 'active', replacementId: id })
+        original.status = 'cancelled'
+        original.cancelledAt = new Date().toISOString()
+        original.replacementId = replacement.id
+        this.$state = validateFinancialState(this.$state)
+        return replacement
+      } catch (error) {
+        this.$state = snapshot
+        throw error
+      }
     },
     addForecast(input: Omit<FinancialState['forecasts'][number], 'id' | 'active'>) {
       const forecast = {

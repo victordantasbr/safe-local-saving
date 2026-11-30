@@ -25,12 +25,13 @@ corepack pnpm test:watch
 corepack pnpm exec playwright install chromium
 corepack pnpm test:e2e
 corepack pnpm typecheck
-corepack pnpm build
 ```
+
+Para desenvolvimento rápido, use `pnpm dev`. Para gerar a versão estática usada no GitHub Pages, use `pnpm generate`; veja [o fluxo de desenvolvimento](./docs/desenvolvimento.md).
 
 ## Deploy no GitHub Pages
 
-O workflow `.github/workflows/deploy-pages.yml` gera os arquivos estáticos e publica-os no GitHub Pages ao atualizar a branch `main` (ou manualmente via `workflow_dispatch`). O endereço do projeto é `https://victordantasbr.github.io/safe-local-saving/`; o prefixo `/safe-local-saving/` é configurado no build para que rotas, recursos e o PWA funcionem no subdiretório.
+O workflow `.github/workflows/deploy-pages.yml` gera os arquivos estáticos e publica-os no GitHub Pages ao atualizar a branch `main` (ou manualmente via `workflow_dispatch`). O endereço do projeto é `https://victordantasbr.github.io/safe-local-saving/`; o prefixo `/safe-local-saving/` é configurado na geração para que rotas, recursos e o PWA funcionem no subdiretório.
 
 Na primeira publicação, em **Settings → Pages**, selecione **GitHub Actions** como origem. Para gerar localmente com o mesmo prefixo:
 

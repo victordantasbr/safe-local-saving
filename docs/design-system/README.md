@@ -36,6 +36,110 @@ Ao alterar a paleta, escala tipográfica, espaçamento ou raio, atualizar os tok
 - Use `Badge` para estados curtos e `Alert` para mensagens que exigem atenção; a cor não deve ser a única indicação do estado.
 - Preserve `aria-label`, `role`, estados `disabled` e foco visível durante refatorações.
 
+## Ícones
+
+Use `@lucide/vue` como biblioteca única de ícones. Os ícones são componentes locais, não dependem de fontes ou serviços externos e já fazem parte das dependências do projeto.
+
+- Use ícones para reforçar ações, navegação e estados; não use ícone sem rótulo em ações textuais.
+- Botões primários e ações de lista usam ícones de 14 a 16 px.
+- Botões exclusivamente com ícone usam `size="icon"`, `aria-label` e título curto sempre que o ícone não é autoexplicativo.
+- Ícones decorativos recebem `aria-hidden="true"`.
+- Prefira nomes semânticos consistentes: `PencilIcon`, `Trash2Icon`, `ChevronLeftIcon`, `ChevronRightIcon`, `PlusIcon` e `RefreshCwIcon`.
+- Não misture ícones Lucide com emoji ou caracteres Unicode usados como ícones.
+- Mantenha `stroke-width` e tamanho consistentes com o componente onde o ícone foi inserido.
+
+## Modais
+
+Use os componentes `Dialog` e `AlertDialog` do shadcn-vue para qualquer camada modal. Os componentes gerados ficam em `app/components/ui/dialog/` e `app/components/ui/alert-dialog/` e usam Reka UI como base. Não implemente overlays ou tratamento manual de foco, foco preso, Escape ou scroll da página.
+
+- Use `Dialog` para conteúdo ou formulários que precisam de uma interação estruturada.
+- Use `AlertDialog` para decisões importantes, especialmente ações destrutivas ou irreversíveis.
+- Um modal deve conter exatamente estas três regiões visuais:
+
+  1. **Cabeçalho:** título à esquerda e botão de fechar à direita.
+  2. **Texto:** descrição principal ou conteúdo no corpo do modal.
+  3. **Ações:** um ou mais botões alinhados à direita no rodapé.
+
+Use `DialogHeader`, `DialogTitle`, `DialogDescription`, `DialogContent` e `DialogFooter` para preservar essa estrutura. `DialogClose` sempre envolve o botão de fechar. Para formulários, mantenha os campos no corpo ou em `DialogContent`; o fluxo de validação não deve ficar no cabeçalho.
+
+```vue
+<script setup lang="ts">
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { X } from '@lucide/vue'
+
+const open = ref(false)
+</script>
+
+<template>
+  <Dialog v-model:open="open">
+    <DialogTrigger as-child>
+      <Button variant="outline">Abrir modal</Button>
+    </DialogTrigger>
+
+    <DialogContent :show-close-button="false">
+      <DialogHeader>
+        <DialogTitle>Título do modal</DialogTitle>
+
+        <DialogClose as-child>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Fechar modal"
+          >
+            <X aria-hidden="true" />
+          </Button>
+        </DialogClose>
+      </DialogHeader>
+
+      <DialogDescription>
+        Explique claramente o contexto da ação e o que acontecerá em seguida.
+      </DialogDescription>
+
+      <DialogFooter>
+        <DialogClose as-child>
+          <Button type="button" variant="outline">Cancelar</Button>
+        </DialogClose>
+        <Button type="button" variant="default" @click="open = false">
+          Confirmar
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
+</template>
+```
+
+Regras práticas:
+
+- O título deve ser curto e específico; evite "Confirmação" sem indicar o objeto da ação.
+- Use `DialogDescription` para o texto principal e mantenha o `id` e a associação gerados pelo componente.
+- O botão de fechar é obrigatório em todos os modais. Use o ícone `X`, tamanho compacto e `aria-label="Fechar modal"`.
+- A ação primária fica à direita e a ação de cancelar fica à esquerda dela.
+- Para remoções ou outras ações irreversíveis, use `variant="destructive"` na ação primária e prefira `AlertDialog`.
+- Não use links como ações nem botões vazios; toda ação precisa de rótulo claro.
+- Desabilite ações durante operações assíncronas e mantenha o modal aberto quando houver erro que exija correção ou nova tentativa.
+- Fechar o modal no sucesso deve ocorrer apenas depois da operação ser concluída.
+- Trate o estado controlado com `v-model:open` quando a página precisar executar efeitos de abertura, fechamento ou envio.
+
+Para adicionar os componentes oficiais ao projeto, use o CLI na versão configurada:
+
+```bash
+pnpm dlx shadcn-vue@latest add dialog
+pnpm dlx shadcn-vue@latest add alert-dialog
+```
+
+Mantenha os componentes locais, revise o código gerado e preserve os tokens semânticos do design system.
+
 ## Notificações toast
 
 Para confirmação breve de uma ação (por exemplo, cópia, download ou gravação concluída), use o Sonner do shadcn-vue em vez de inserir texto de sucesso no fluxo da página. O componente `<Toaster />` já fica montado uma vez no `app/app.vue`, com tema escuro, posição inferior direita e botão de fechar no canto superior direito.

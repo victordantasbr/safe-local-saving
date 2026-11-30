@@ -44,3 +44,19 @@ Se a pessoa não informar a nova operação, pode cancelar somente o lançamento
 - Ações de cancelamento não aparecem para operações já canceladas; indicar como consultar ou criar uma nova correção.
 - Erros de validação, persistência ou confirmação devem ser exibidos sem apresentar a ação como concluída.
 - Se o cofre estiver bloqueado, os detalhes financeiros e as ações ficam indisponíveis.
+
+## Padrão de interface
+
+Usar um modal sobre a tela existente para ações que alteram o lançamento ou a vigência da promessa. O modal não cria uma nova rota e preserva o contexto da entidade que está sendo consultada.
+
+- O cabeçalho identifica a ação: encerrar promessa, cancelar lançamento, corrigir lançamento ou registrar estorno.
+- A seção principal mostra os dados originais e os vínculos relevantes.
+- O impacto usa uma comparação antes/depois para saldo, limite, faturas e promessas.
+- Dependências independentes são destacadas; por exemplo, cancelar uma compra não cancela seu pagamento de fatura.
+- Cancelamento e encerramento oferecem um campo opcional de motivo.
+- Correção mostra primeiro os dados originais e depois os campos da operação substituta.
+- Estorno mostra o saldo ainda não estornado e exige valor efetivo, data efetiva e ciclo do crédito.
+- O botão principal usa ação explícita e visual de risco, como **Confirmar cancelamento**, nunca um rótulo genérico.
+- Enquanto houver persistência em andamento, a ação fica bloqueada e o modal não pode ser fechado por operação dupla.
+- Falhas aparecem dentro do modal sem fechar o contexto nem informar sucesso.
+- Teclado, foco inicial, retorno do foco ao acionador e botão de fechar seguem o padrão acessível de diálogo da aplicação.

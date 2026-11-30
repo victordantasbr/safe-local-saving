@@ -85,6 +85,7 @@ export function cardObligationAt(state: FinancialState, cardId: string, cycleSta
     if (operation.cycleStartDate > cycleStartDate || operation.cardId !== cardId) continue
     if (operation.type === 'card-purchase') balance = addMoney(balance, operation.amount)
     if (operation.type === 'card-payment') balance = subtractMoney(balance, operation.amount)
+    if (operation.type === 'card-credit') balance = subtractMoney(balance, operation.amount)
     if (operation.type === 'adjustment') balance = addMoney(balance, operation.amount)
   }
   for (const forecast of state.forecasts) {
