@@ -36,6 +36,21 @@ Ao alterar a paleta, escala tipográfica, espaçamento ou raio, atualizar os tok
 - Use `Badge` para estados curtos e `Alert` para mensagens que exigem atenção; a cor não deve ser a única indicação do estado.
 - Preserve `aria-label`, `role`, estados `disabled` e foco visível durante refatorações.
 
+## Notificações toast
+
+Para confirmação breve de uma ação (por exemplo, cópia, download ou gravação concluída), use o Sonner do shadcn-vue em vez de inserir texto de sucesso no fluxo da página. O componente `<Toaster />` já fica montado uma vez no `app/app.vue`, com tema escuro, posição inferior direita e botão de fechar no canto superior direito.
+
+Importe `toast` de `vue-sonner` e use o método semântico adequado:
+
+```ts
+import { toast } from 'vue-sonner'
+
+toast.success('Alterações salvas.')
+toast.error('Não foi possível salvar as alterações.')
+```
+
+Mantenha mensagens que exigem correção ou revisão junto ao conteúdo relevante: erros de validação continuam próximos do formulário e resultados da validação de CSV continuam visíveis com a prévia. Não use toast para substituir esse conteúdo persistente. O componente Toast antigo do shadcn-vue está obsoleto; use Sonner.
+
 ## Instalação e extensão
 
 O módulo Nuxt e o CLI são configurados em `nuxt.config.ts` e `components.json`. Para adicionar um componente oficial, use o CLI shadcn-vue com o Node indicado em `.nvmrc`, revise o código gerado e mantenha os tokens semânticos. Os componentes são locais ao projeto e podem ser adaptados sem criar dependência de um serviço remoto em runtime.

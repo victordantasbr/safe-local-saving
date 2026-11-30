@@ -1,6 +1,19 @@
+<script setup lang="ts">
+import 'vue-sonner/style.css'
+import { Toaster } from './components/ui/sonner'
+</script>
+
 <template>
   <div class="dark min-h-screen">
     <NuxtPage />
+    <Toaster
+      theme="dark"
+      position="bottom-right"
+      close-button-position="top-right"
+      :duration="4000"
+      rich-colors
+      close-button
+    />
   </div>
 </template>
 

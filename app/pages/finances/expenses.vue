@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
-import DateInput from '../../components/financial/DateInput.vue'
-import FinancialNavigation from '../../components/financial/FinancialNavigation.vue'
+import CycleSelector from '../../modules/financial/components/CycleSelector.vue'
+import DateInput from '../../modules/financial/components/DateInput.vue'
+import FinancialLockedPanel from '../../modules/financial/components/FinancialLockedPanel.vue'
+import FinancialNavigation from '../../modules/financial/components/FinancialNavigation.vue'
+import MoneyInput from '../../modules/financial/components/MoneyInput.vue'
 import { cycleForDate, getCycle } from '../../modules/financial/domain/cycles'
 import { getPayables } from '../../modules/financial/domain/ledger'
 import { formatMoney, moneyFromDecimal } from '../../modules/financial/domain/money'
@@ -170,29 +173,26 @@ function messageFor(error: unknown, fallback: string): string {
 
 <template>
   <main class="finance-page">
-    <header class="page-header">
-      <p class="eyebrow">Módulo financeiro</p>
-      <h1>Despesas</h1>
-      <p>Cadastre gastos previstos, avulsos ou recorrentes, e acompanhe os valores já realizados.</p>
-    </header>
+    <PageHeader
+      module-name="financeiro"
+      title="Despesas"
+      description="Cadastre gastos previstos, avulsos ou recorrentes, e acompanhe os valores já realizados."
+    />
 
     <FinancialNavigation />
 
-    <Card as="section" v-if="!vault.isUnlocked.value" class="locked-panel" aria-labelledby="locked-heading">
-      <h2 id="locked-heading">Cofre bloqueado</h2>
-      <p>As informações financeiras ficam ocultas enquanto o cofre estiver bloqueado.</p>
-      <NuxtLink to="/finances">Voltar ao resumo para desbloquear o cofre</NuxtLink>
-    </Card>
+    <FinancialLockedPanel
+      v-if="!vault.isUnlocked.value"
+      description="As informações financeiras ficam ocultas enquanto o cofre estiver bloqueado."
+      return-label="Acessar configurações do cofre"
+    />
 
     <template v-else>
-      <Card as="section" class="cycle-panel" aria-label="Ciclo selecionado">
-        <Button aria-label="Ciclo anterior" @click="moveCycle(-1)" variant="secondary">←</Button>
-        <div>
-          <p class="eyebrow">{{ cycle.estimated ? 'Estimativa' : 'Ciclo configurado' }}</p>
-          <h2>{{ cycle.startDate }} — {{ cycle.endDate }}</h2>
-        </div>
-        <Button aria-label="Próximo ciclo" @click="moveCycle(1)" variant="secondary">→</Button>
-      </Card>
+      <CycleSelector
+        :label="`${cycle.startDate} — ${cycle.endDate}`"
+        :estimated="cycle.estimated"
+        @change="moveCycle"
+      />
 
       <Card as="section" class="panel">
         <h2>Nova previsão de despesa</h2>
@@ -211,7 +211,7 @@ function messageFor(error: unknown, fallback: string): string {
           </Label>
           <Label class="form-label">
             Valor previsto (R$)
-            <Input v-model="forecastForm.amount" type="text" inputmode="decimal" placeholder="0,00" required />
+            <MoneyInput v-model="forecastForm.amount" required />
           </Label>
           <Label class="form-label">
             Frequência
@@ -287,7 +287,7 @@ function messageFor(error: unknown, fallback: string): string {
               </Label>
               <Label class="form-label">
                 Valor previsto (R$)
-                <Input v-model="editAmount" type="text" inputmode="decimal" placeholder="0,00" required />
+                <MoneyInput v-model="editAmount" required />
               </Label>
               <div class="form-actions wide">
                 <Button>Salvar alteração</Button>
@@ -318,7 +318,7 @@ function messageFor(error: unknown, fallback: string): string {
             >
               <Label class="form-label">
                 Valor pago (R$)
-                <Input v-model="settlementForm.amount" type="text" inputmode="decimal" placeholder="0,00" required />
+                <MoneyInput v-model="settlementForm.amount" required />
               </Label>
               <Label class="form-label">
                 Data efetiva
@@ -367,15 +367,9 @@ function messageFor(error: unknown, fallback: string): string {
 
 <style scoped>
 .finance-page { width: min(var(--content-width), calc(100% - var(--space-8))); margin: 0 auto; padding: var(--space-10) 0 var(--space-16); color: var(--foreground); }
-.page-header { margin-bottom: var(--space-6); }
-.page-header h1 { margin: var(--space-1-5) 0; font-size: var(--font-size-display); }
-.page-header p, .hint, .payable-summary p { color: var(--muted-foreground); }
-.eyebrow { color: var(--primary) !important; font-size: var(--font-size-xs); font-weight: 800; letter-spacing: var(--tracking-wide); text-transform: uppercase; }
-.panel, .cycle-panel, .locked-panel { margin: var(--space-4) 0; padding: var(--space-5); border: 1px solid var(--border); border-radius: var(--space-4); background: var(--card); }
-.panel h2, .locked-panel h2 { margin-top: 0; }
-.cycle-panel { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); text-align: center; }
-.cycle-panel h2 { margin: 0; font-size: var(--font-size-xl); }
-.cycle-panel p { margin: 0 0 var(--space-1-5); }
+.hint, .payable-summary p { color: var(--muted-foreground); }
+.panel { margin: var(--space-4) 0; padding: var(--space-5); border: 1px solid var(--border); border-radius: var(--space-4); background: var(--card); }
+.panel h2 { margin-top: 0; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: end; }
 label { display: grid; gap: var(--space-2); font-weight: 650; }
 input, select { width: 100%; min-height: 2.75rem; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--space-2); background: var(--control-background); color: var(--foreground); font: inherit; }
@@ -403,13 +397,11 @@ a { color: var(--primary); }
 .settlement-form { padding-top: var(--space-3-5); border-top: 1px solid var(--border); }
 .form-actions { display: flex; flex-wrap: wrap; gap: var(--space-2-5); }
 .item-actions { display: flex; flex-wrap: wrap; gap: var(--space-2-5); }
-.locked-panel a { display: inline-block; }
 @media (max-width: 650px) {
   .form-grid { grid-template-columns: 1fr; }
   .wide { grid-column: auto; }
   .payable-summary { align-items: flex-start; flex-direction: column; }
   .amounts { justify-items: start; text-align: left; }
   .item-footer { align-items: flex-start; flex-direction: column; }
-  .cycle-panel { gap: var(--space-2); }
 }
 </style>

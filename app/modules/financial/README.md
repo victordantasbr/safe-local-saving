@@ -12,7 +12,7 @@ O módulo expõe telas sob `/finances` e mantém contas, cartões, previsões, o
 
 ## Rotas
 
-`/finances` contém o resumo e o estado do cofre. As rotas secundárias incluem ciclos, obrigações, receitas, despesas, contas, cartões, operações, importação CSV e configurações.
+`/finances` contém o resumo financeiro e mostra os dados somente enquanto o cofre está desbloqueado. O cadastro, desbloqueio e bloqueio do cofre ficam em `/finances/settings`, junto das configurações de ciclo. As demais rotas incluem obrigações, receitas, despesas, contas, cartões, operações e importação CSV.
 
 Para validar:
 

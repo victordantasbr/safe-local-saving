@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import DateInput from '../../components/financial/DateInput.vue'
-import FinancialNavigation from '../../components/financial/FinancialNavigation.vue'
-import { cycleForDate } from '../../modules/financial/domain/cycles'
+import CycleSelector from '../../modules/financial/components/CycleSelector.vue'
+import DateInput from '../../modules/financial/components/DateInput.vue'
+import FinancialLockedPanel from '../../modules/financial/components/FinancialLockedPanel.vue'
+import FinancialNavigation from '../../modules/financial/components/FinancialNavigation.vue'
+import FinancialResourceList from '../../modules/financial/components/FinancialResourceList.vue'
+import MoneyInput from '../../modules/financial/components/MoneyInput.vue'
+import { cycleForDate, getCycle, monthlyCycleLabel } from '../../modules/financial/domain/cycles'
 import { formatMoney, moneyFromDecimal } from '../../modules/financial/domain/money'
 import { useFinancialStore } from '../../stores/financial'
 import { useFinancialPersistence } from '../../stores/financialPersistence'
@@ -16,20 +20,38 @@ const editingName = ref('')
 const syncAccountId = ref('')
 const observedBalance = ref('')
 const observationDate = ref(todayLocal())
-const currentCycle = computed(() => cycleForDate(
+const cycleIndex = ref(cycleForDate(
   financial.settings.cycleStartDate,
   'monthly',
   todayLocal(),
-))
-const accounts = computed(() => financial.accounts.map((account) => ({
-  ...account,
-  balance: financial.accountBalance(account.id, currentCycle.value.startDate),
-})))
+).index)
+const cycle = computed(() => getCycle(financial.settings.cycleStartDate, 'monthly', cycleIndex.value))
+const accounts = computed(() => financial.accounts.map((account) => {
+  const balance = financial.accountBalance(account.id, cycle.value.startDate)
+  return {
+    ...account,
+    balance,
+    inactiveLabel: 'desativada',
+    details: [`Saldo no ciclo atual: ${formatMoney(balance)}`],
+  }
+}))
 const syncCycleStartDate = computed(() => cycleForDate(
   financial.settings.cycleStartDate,
   'monthly',
   observationDate.value,
 ).startDate)
+
+watch(() => financial.settings.cycleStartDate, () => {
+  cycleIndex.value = cycleForDate(
+    financial.settings.cycleStartDate,
+    'monthly',
+    todayLocal(),
+  ).index
+})
+
+function moveCycle(direction: -1 | 1) {
+  cycleIndex.value += direction
+}
 
 function createAccount() {
   errorMessage.value = ''
@@ -97,22 +119,29 @@ function messageFor(error: unknown, fallback: string) {
 
 <template>
   <main class="finance-page">
-    <header class="page-header">
-      <p class="eyebrow">Módulo financeiro · armazenamento local cifrado</p>
-      <h1>Contas</h1>
-      <p>Cadastre contas, atualize seus saldos observados e mantenha o histórico ao desativá-las.</p>
-    </header>
+    <PageHeader
+      module-name="financeiro"
+      title="Contas"
+      description="Cadastre contas, atualize seus saldos observados e mantenha o histórico ao desativá-las."
+    />
 
     <FinancialNavigation />
 
-    <Card as="section" v-if="!vault.isUnlocked.value" class="locked-panel">
-      <h2>Cofre bloqueado</h2>
-      <p>Desbloqueie o cofre para acessar e gerenciar suas contas.</p>
-      <NuxtLink to="/finances">Voltar ao resumo para desbloquear</NuxtLink>
-      <p v-if="vault.errorMessage.value" class="error" role="alert">{{ vault.errorMessage.value }}</p>
-    </Card>
+    <FinancialLockedPanel
+      v-if="!vault.isUnlocked.value"
+      description="Desbloqueie o cofre para acessar e gerenciar suas contas."
+      return-label="Acessar configurações do cofre"
+      :error-message="vault.errorMessage.value"
+    />
 
     <template v-else>
+      <CycleSelector
+        :label="monthlyCycleLabel(cycle.startDate)"
+        :date-range="`${cycle.startDate} — ${cycle.endDate}`"
+        :estimated="cycle.estimated"
+        @change="moveCycle"
+      />
+
       <p v-if="errorMessage || vault.errorMessage.value" class="error" role="alert">
         {{ errorMessage || vault.errorMessage.value }}
       </p>
@@ -127,7 +156,7 @@ function messageFor(error: unknown, fallback: string) {
             </Label>
             <Label class="form-label">
               Saldo observado de abertura (R$)
-              <Input v-model="openingBalance" type="text" inputmode="decimal" placeholder="0,00" required />
+              <MoneyInput v-model="openingBalance" required />
             </Label>
             <p class="hint">Este valor será registrado como saldo inicial da conta.</p>
             <Button type="submit">Criar conta</Button>
@@ -148,7 +177,7 @@ function messageFor(error: unknown, fallback: string) {
             </Label>
             <Label class="form-label">
               Saldo observado (R$)
-              <Input v-model="observedBalance" type="text" inputmode="decimal" placeholder="0,00" required />
+              <MoneyInput v-model="observedBalance" required />
             </Label>
             <Label class="form-label">
               Data da observação
@@ -161,38 +190,24 @@ function messageFor(error: unknown, fallback: string) {
       </div>
 
       <Card as="section" class="panel account-panel">
-        <h2>Contas cadastradas</h2>
-        <p v-if="accounts.length === 0" class="hint">Nenhuma conta cadastrada.</p>
-        <ul v-else class="account-list">
-          <li v-for="account in accounts" :key="account.id" class="account-item">
-            <div class="account-details">
-              <form v-if="editingAccountId === account.id" class="edit-form" @submit.prevent="saveEdit(account.id)">
-                <Label :for="`account-name-${account.id}`" class="form-label">Nome da conta</Label>
-                <Input :id="`account-name-${account.id}`" v-model="editingName" maxlength="120" required />
-                <Button type="submit">Salvar nome</Button>
-                <Button type="button" @click="editingAccountId = null" variant="secondary">Cancelar</Button>
-              </form>
-              <template v-else>
-                <h3>{{ account.name }} <small v-if="!account.active">(desativada)</small></h3>
-                <p>Saldo no ciclo atual: <strong>{{ formatMoney(account.balance) }}</strong></p>
-              </template>
-            </div>
-            <div v-if="editingAccountId !== account.id" class="actions">
-              <Button type="button" :aria-label="`Editar ${account.name}`" @click="beginEdit(account.id, account.name)" variant="secondary">
-                Editar
-              </Button>
-              <Button
-                v-if="account.active"
-                type="button"
-               
-                :aria-label="`Desativar ${account.name}`"
-                @click="deactivateAccount(account.id)"
-               variant="destructive">
-                Desativar
-              </Button>
-            </div>
-          </li>
-        </ul>
+        <FinancialResourceList
+          title="Contas cadastradas"
+          empty-message="Nenhuma conta cadastrada."
+          :items="accounts"
+          :editing-id="editingAccountId"
+          show-actions
+          @edit="beginEdit($event.id, $event.name)"
+          @deactivate="deactivateAccount"
+        >
+          <template #editor="{ item }">
+            <form class="edit-form" @submit.prevent="saveEdit(item.id)">
+              <Label :for="`account-name-${item.id}`" class="form-label">Nome da conta</Label>
+              <Input :id="`account-name-${item.id}`" v-model="editingName" maxlength="120" required />
+              <Button type="submit">Salvar nome</Button>
+              <Button type="button" @click="editingAccountId = null" variant="secondary">Cancelar</Button>
+            </form>
+          </template>
+        </FinancialResourceList>
       </Card>
     </template>
   </main>
@@ -200,13 +215,10 @@ function messageFor(error: unknown, fallback: string) {
 
 <style scoped>
 .finance-page { width: min(var(--content-width), calc(100% - var(--space-8))); margin: 0 auto; padding: var(--space-10) 0 var(--space-16); color: var(--foreground); }
-.page-header { margin-bottom: var(--space-6); }
-.page-header h1 { margin: var(--space-1-5) 0; font-size: var(--font-size-display); }
-.page-header p, .hint { color: var(--muted-foreground); line-height: 1.5; }
-.eyebrow { color: var(--primary) !important; font-size: var(--font-size-xs); font-weight: 800; letter-spacing: var(--tracking-wide); text-transform: uppercase; }
+.hint { color: var(--muted-foreground); line-height: 1.5; }
 .content-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
-.panel, .locked-panel { margin-top: var(--space-4); padding: var(--space-5); border: 1px solid var(--border); border-radius: var(--space-4); background: var(--card); }
-.panel h2, .locked-panel h2 { margin-top: 0; }
+.panel { margin-top: var(--space-4); padding: var(--space-5); border: 1px solid var(--border); border-radius: var(--space-4); background: var(--card); }
+.panel h2 { margin-top: 0; }
 .form-grid { display: grid; gap: var(--space-4); }
 label { display: grid; gap: var(--space-2); font-weight: 600; }
 input, select { width: 100%; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--space-2); background: var(--control-background); color: var(--foreground); font: inherit; }
@@ -216,21 +228,12 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .danger { background: var(--destructive-surface); color: var(--destructive-foreground); }
 .hint { margin: 0; font-size: var(--font-size-sm); }
 .error { color: var(--destructive); overflow-wrap: anywhere; }
-.locked-panel a { color: var(--primary); }
 .account-panel { margin-top: var(--space-4); }
-.account-list { display: grid; gap: var(--space-3-5); margin: 0; padding: 0; list-style: none; }
-.account-item { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-4) 0; border-top: 1px solid var(--border); }
-.account-details { min-width: 0; }
-.account-details h3, .account-details p { margin: 0.2rem 0; }
-.account-details small { color: var(--muted-foreground); font-weight: 400; }
-.account-details strong { overflow-wrap: anywhere; }
-.actions, .edit-form { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.edit-form { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .edit-form label { flex-basis: 100%; }
 .edit-form input { min-width: 12rem; }
 button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 @media (max-width: 700px) {
   .content-grid { grid-template-columns: 1fr; }
-  .account-item { align-items: flex-start; flex-direction: column; }
-  .actions { width: 100%; }
 }
 </style>

@@ -4,6 +4,7 @@ import {
   compareMoney,
   divideMoney,
   formatMoney,
+  formatMoneyInput,
   moneyFromCents,
   moneyFromDecimal,
   moneyToCents,
@@ -25,6 +26,22 @@ describe('Money', () => {
     expect(moneyToCents(moneyFromDecimal('2056,00'))).toBe(205600n)
     expect(moneyToCents(moneyFromDecimal('2.056,00'))).toBe(205600n)
     expect(moneyToCents(moneyFromDecimal('2.056'))).toBe(205600n)
+  })
+
+  it('formats each typed digit as cents and keeps two decimals while deleting', () => {
+    expect(['1', '0,015', '0,0150', '1,502'].map(formatMoneyInput)).toEqual([
+      '0,01',
+      '0,15',
+      '1,50',
+      '15,02',
+    ])
+    expect(['15,02', '15,0', '1,5', '0,1', '0,0'].map(formatMoneyInput)).toEqual([
+      '15,02',
+      '1,50',
+      '0,15',
+      '0,01',
+      '0,00',
+    ])
   })
 
   it('rejects invalid precision and unsafe values', () => {

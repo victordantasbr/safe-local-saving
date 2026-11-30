@@ -8,6 +8,16 @@ const PT_BR_DECIMAL_PATTERN = /^(-?)(0|[1-9]\d*)(?:,(\d{1,2}))?$/
 const PT_BR_GROUPED_PATTERN = /^(-?)((?:0|[1-9]\d{0,2})(?:\.\d{3})+)(?:,(\d{1,2}))?$/
 const CENTS_PATTERN = /^-?(0|[1-9]\d*)$/
 
+export function formatMoneyInput(value: string): string {
+  const negative = value.trimStart().startsWith('-')
+  const digits = value.replace(/\D/g, '').replace(/^0+(?=\d)/, '')
+  const padded = digits.padStart(3, '0')
+  const whole = padded.slice(0, -2)
+  const fraction = padded.slice(-2)
+
+  return `${negative ? '-' : ''}${whole},${fraction}`
+}
+
 export function moneyFromDecimal(value: string): Money {
   if (typeof value !== 'string') throw new Error('O valor monetário deve ser informado como texto decimal.')
   const match = DECIMAL_PATTERN.exec(value)

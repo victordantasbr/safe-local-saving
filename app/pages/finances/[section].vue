@@ -1,6 +1,10 @@
 <script setup lang="ts">
-import DateInput from '../../components/financial/DateInput.vue'
-import FinancialNavigation from '../../components/financial/FinancialNavigation.vue'
+import { toast } from 'vue-sonner'
+import DateInput from '../../modules/financial/components/DateInput.vue'
+import CycleSelector from '../../modules/financial/components/CycleSelector.vue'
+import FinancialLockedPanel from '../../modules/financial/components/FinancialLockedPanel.vue'
+import FinancialNavigation from '../../modules/financial/components/FinancialNavigation.vue'
+import MoneyInput from '../../modules/financial/components/MoneyInput.vue'
 import { cycleForDate, cyclesAround, getCycle, monthlyCycleLabel, type CyclePeriodicity } from '../../modules/financial/domain/cycles'
 import { cycleTotals, getPayables } from '../../modules/financial/domain/ledger'
 import { formatMoney, moneyFromDecimal } from '../../modules/financial/domain/money'
@@ -12,6 +16,7 @@ const route = useRoute()
 const section = computed(() => String(route.params.section ?? ''))
 const financial = useFinancialStore()
 const vault = useFinancialPersistence()
+const userLabel = ref('Meu cofre')
 const cycleIndex = ref(cycleForDate(
   financial.settings.cycleStartDate,
   'monthly',
@@ -32,7 +37,6 @@ const paymentDate = ref(new Date().toISOString().slice(0, 10))
 const paymentMethod = ref<'cash' | 'card'>('cash')
 const paymentAccountId = ref('')
 const paymentCardId = ref('')
-const message = ref('')
 const errorMessage = ref('')
 const operationType = ref('')
 const operationAccountId = ref('')
@@ -50,6 +54,33 @@ const manualCardId = ref('')
 const selectedFileName = ref('')
 const csvResult = ref<CsvImportResult | null>(null)
 const csvImportError = ref('')
+const csvContractPrompt = `Gere um CSV UTF-8 para importar dados financeiros no aplicativo. Responda somente com o conteúdo CSV, sem blocos Markdown ou explicações.
+
+Use exatamente este cabeçalho, nesta ordem:
+id,tipo,descricao,valor,data_operacao,ciclo_inicio,frequencia,meio_pagamento,conta,conta_destino,cartao,parcelas,parcelas_pagas,referencia
+
+Regras:
+- Use vírgula como delimitador e o escaping CSV padrão para campos com vírgula ou aspas.
+- Datas devem estar no formato YYYY-MM-DD. Valores devem ser positivos, com ponto decimal e até duas casas, sem símbolo monetário ou separador de milhar (ex.: 1234.56).
+- Campos opcionais sem valor devem ficar vazios. Cada linha deve conter exatamente 14 campos; não inclua totais, subtotais ou fórmulas.
+- id é opcional; se preenchido, deve ser um UUIDv7 único. referencia é opcional e deve apontar para o id de outra linha do arquivo ou já existente no cofre.
+- tipo deve ser um destes: receita_prevista, despesa_prevista, recebimento, pagamento, compra_cartao, pagamento_fatura, transferencia, sincronizacao_saldo.
+- receita_prevista exige descricao, valor, ciclo_inicio, frequencia (por_ciclo ou uma_vez) e conta.
+- despesa_prevista exige descricao, valor, ciclo_inicio, frequencia (por_ciclo ou uma_vez), meio_pagamento (dinheiro ou cartao) e a conta ou cartão correspondente.
+- recebimento exige descricao, valor, data_operacao e conta.
+- pagamento exige descricao, valor, data_operacao, meio_pagamento (dinheiro ou cartao) e a conta ou cartão correspondente.
+- compra_cartao exige descricao, valor total, data_operacao, ciclo_inicio e cartao; parcelas é um inteiro maior ou igual a 1 e parcelas_pagas é um inteiro entre zero e parcelas.
+- pagamento_fatura exige descricao, valor integral da fatura, data_operacao, conta pagadora e cartao.
+- transferencia exige descricao, valor, data_operacao, conta de origem e conta_destino diferentes.
+- sincronizacao_saldo exige descricao, saldo observado em valor, data_operacao e exatamente um destino: conta ou cartao.
+- Nomes de contas e cartões devem corresponder exatamente aos já cadastrados no cofre. Use o ciclo mensal configurado como ciclo_inicio; não invente nomes de contas, cartões ou datas de ciclo.
+
+Dados para converter em CSV:
+[descreva aqui os lançamentos e informe os nomes cadastrados das contas/cartões e a data inicial de ciclo válida]`
+const sampleCsv = `id,tipo,descricao,valor,data_operacao,ciclo_inicio,frequencia,meio_pagamento,conta,conta_destino,cartao,parcelas,parcelas_pagas,referencia
+,receita_prevista,Salário,11000.00,,2027-01-05,por_ciclo,,Conta principal,,,,,
+,despesa_prevista,Aluguel,2100.00,,2027-01-05,por_ciclo,dinheiro,Conta principal,,,,,
+,compra_cartao,Fone de ouvido,249.90,2027-01-12,2027-01-05,,,,,Cartão pessoal,1,0,`
 const settingDate = ref(financial.settings.cycleStartDate)
 const settingPeriodicity = ref<CyclePeriodicity>('monthly')
 
@@ -95,7 +126,6 @@ function openPayment(payableId: string) {
   selectedPayableId.value = payableId
   paymentAmount.value = ''
   errorMessage.value = ''
-  message.value = ''
 }
 
 function savePayment() {
@@ -112,7 +142,7 @@ function savePayment() {
       cardId: paymentMethod.value === 'card' ? paymentCardId.value : undefined,
       forecastId: payable.id,
     })
-    message.value = 'Pagamento registrado e conciliado.'
+    toast.success('Pagamento registrado e conciliado.')
     selectedPayableId.value = ''
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : 'Não foi possível registrar o pagamento.'
@@ -150,7 +180,7 @@ function saveManualOperation() {
         destinationAccountId: manualDestinationAccountId.value,
       })
     }
-    message.value = 'Operação registrada.'
+    toast.success('Operação registrada.')
     errorMessage.value = ''
     manualDescription.value = ''
     manualAmount.value = ''
@@ -167,10 +197,26 @@ function saveSettings() {
       settingPeriodicity.value,
       new Date().toISOString().slice(0, 10),
     ).index
-    message.value = 'Configurações de ciclo salvas.'
+    toast.success('Configurações de ciclo salvas.')
     errorMessage.value = ''
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : 'Configuração inválida.'
+  }
+}
+
+async function registerVault() {
+  try {
+    await vault.register(userLabel.value)
+  } catch {
+    // The persistence composable exposes the error in the vault panel.
+  }
+}
+
+async function unlockVault() {
+  try {
+    await vault.unlock()
+  } catch {
+    // The persistence composable exposes the error in the vault panel.
   }
 }
 
@@ -201,7 +247,7 @@ function confirmCsvImport() {
   if (!csvResult.value) return
   try {
     financial.importCsv(csvResult.value)
-    message.value = `${csvResult.value.records.length} linhas importadas com sucesso.`
+    toast.success(`${csvResult.value.records.length} linhas importadas com sucesso.`)
     csvResult.value = null
     selectedFileName.value = ''
     csvImportError.value = ''
@@ -210,40 +256,78 @@ function confirmCsvImport() {
   }
 }
 
+async function copyCsvContractPrompt() {
+  try {
+    await navigator.clipboard.writeText(csvContractPrompt)
+    toast.success('Prompt do contrato copiado para a área de transferência.')
+  } catch (error) {
+    toast.error(error instanceof Error
+      ? `Não foi possível copiar o prompt: ${error.message}`
+      : 'Não foi possível copiar o prompt para a área de transferência.')
+  }
+}
+
+function downloadSampleCsv() {
+  try {
+    const url = URL.createObjectURL(new Blob([`\uFEFF${sampleCsv}`], { type: 'text/csv;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'exemplo-importacao-financeira.csv'
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 0)
+    toast.success('Download do CSV de exemplo iniciado.')
+  } catch (error) {
+    toast.error(error instanceof Error
+      ? `Não foi possível baixar o CSV de exemplo: ${error.message}`
+      : 'Não foi possível baixar o CSV de exemplo.')
+  }
+}
+
 const titles: Record<string, string> = {
   cycles: 'Ciclos',
   payables: 'Despesas previstas',
   operations: 'Histórico de operações',
   import: 'Importar CSV',
-  settings: 'Configurações de ciclos',
+  settings: 'Configurações financeiras',
+}
+const descriptions: Record<string, string> = {
+  cycles: 'Navegue pelos ciclos financeiros e consulte os totais previstos de cada período.',
+  payables: 'Acompanhe as despesas previstas deste ciclo, filtre por situação e registre pagamentos.',
+  operations: 'Registre pagamentos, recebimentos e transferências; consulte o histórico com filtros.',
+  import: 'Valide um arquivo CSV e revise os registros antes de confirmar a importação.',
+  settings: 'Gerencie o acesso ao cofre e configure a data inicial dos ciclos financeiros.',
 }
 </script>
 
 <template>
   <main class="finance-page">
-    <header class="page-header">
-      <p class="eyebrow">Módulo financeiro</p>
-      <h1>{{ titles[section] ?? 'Finanças' }}</h1>
-      <p v-if="cycle.estimated" class="estimate-note">Este ciclo futuro contém valores estimados.</p>
-    </header>
+    <PageHeader
+      module-name="financeiro"
+      :title="titles[section] ?? 'Finanças'"
+      :description="descriptions[section]"
+    >
+      <template #supplement>
+        <p v-if="cycle.estimated" class="estimate-note">Este ciclo futuro contém valores estimados.</p>
+      </template>
+    </PageHeader>
     <FinancialNavigation />
 
-    <Card as="section" v-if="!vault.isUnlocked.value" class="panel">
-      <h2>Cofre bloqueado</h2>
-      <p>Desbloqueie o cofre para consultar ou alterar dados financeiros.</p>
-      <NuxtLink to="/finances">Voltar ao resumo para desbloquear</NuxtLink>
-    </Card>
+    <FinancialLockedPanel
+      v-if="!vault.isUnlocked.value && section !== 'settings'"
+      description="Desbloqueie o cofre para consultar ou alterar dados financeiros."
+      return-label="Acessar configurações do cofre"
+    />
 
     <template v-else>
-      <p v-if="message" class="success" role="status">{{ message }}</p>
       <p v-if="errorMessage" class="error" role="alert">{{ errorMessage }}</p>
 
       <template v-if="section === 'cycles'">
-        <Card as="section" class="cycle-controls panel">
-          <Button aria-label="Ciclo anterior" @click="cycleIndex--" variant="secondary">←</Button>
-          <h2>{{ monthlyCycleLabel(cycle.startDate) }} <small>{{ cycle.startDate }} — {{ cycle.endDate }}</small></h2>
-          <Button aria-label="Próximo ciclo" @click="cycleIndex++" variant="secondary">→</Button>
-        </Card>
+        <CycleSelector
+          :label="monthlyCycleLabel(cycle.startDate)"
+          :date-range="`${cycle.startDate} — ${cycle.endDate}`"
+          :estimated="cycle.estimated"
+          @change="cycleIndex += $event"
+        />
         <Card as="section" class="panel">
           <h2>Navegação por ciclos</h2>
           <p>Os ciclos futuros são estimativas baseadas na data inicial e periodicidade configuradas.</p>
@@ -261,11 +345,12 @@ const titles: Record<string, string> = {
       </template>
 
       <template v-else-if="section === 'payables'">
-        <Card as="section" class="cycle-controls panel">
-          <Button aria-label="Ciclo anterior" @click="cycleIndex--" variant="secondary">←</Button>
-          <h2>{{ monthlyCycleLabel(cycle.startDate) }} <small>{{ cycle.startDate }} — {{ cycle.endDate }}</small></h2>
-          <Button aria-label="Próximo ciclo" @click="cycleIndex++" variant="secondary">→</Button>
-        </Card>
+        <CycleSelector
+          :label="monthlyCycleLabel(cycle.startDate)"
+          :date-range="`${cycle.startDate} — ${cycle.endDate}`"
+          :estimated="cycle.estimated"
+          @change="cycleIndex += $event"
+        />
         <Label class="filter-label form-label">
           Estado
           <NativeSelect v-model="cycleStatus" class="w-full">
@@ -288,7 +373,7 @@ const titles: Record<string, string> = {
           </div>
           <Button v-if="payable.status !== 'paid'" @click="openPayment(payable.id)">Registrar pagamento</Button>
           <form v-if="selectedPayableId === payable.id" class="payment-form" @submit.prevent="savePayment">
-            <Label class="form-label">Valor pago <Input v-model="paymentAmount" type="text" inputmode="decimal" placeholder="0,00" required /></Label>
+            <Label class="form-label">Valor pago <MoneyInput v-model="paymentAmount" required /></Label>
             <Label class="form-label">Data efetiva <DateInput v-model="paymentDate" required /></Label>
             <Label class="form-label">Meio de pagamento
               <NativeSelect v-model="paymentMethod" class="w-full">
@@ -325,7 +410,7 @@ const titles: Record<string, string> = {
             </NativeSelect>
           </Label>
           <Label class="form-label">Descrição <Input v-model="manualDescription" maxlength="160" required /></Label>
-          <Label class="form-label">Valor (R$) <Input v-model="manualAmount" type="text" inputmode="decimal" placeholder="0,00" required /></Label>
+          <Label class="form-label">Valor (R$) <MoneyInput v-model="manualAmount" required /></Label>
           <Label class="form-label">Data efetiva <DateInput v-model="manualDate" required /></Label>
           <Label class="form-label">Ciclo atribuído <DateInput v-model="manualCycleStartDate" required /></Label>
           <template v-if="manualType === 'transfer'">
@@ -416,7 +501,40 @@ const titles: Record<string, string> = {
       </template>
 
       <template v-else-if="section === 'settings'">
-        <Card as="form" class="panel settings-form" @submit.prevent="saveSettings">
+        <Card as="section" class="panel vault-panel" aria-live="polite">
+          <div class="vault-status">
+            <span class="status-dot" :class="{ active: vault.isUnlocked.value }" />
+            <strong>{{ vault.isUnlocked.value ? 'Cofre desbloqueado' : 'Cofre bloqueado' }}</strong>
+            <Button v-if="vault.isUnlocked.value" type="button" @click="vault.lock" variant="secondary">
+              Bloquear
+            </Button>
+          </div>
+          <p v-if="vault.errorMessage.value" class="error" role="alert">{{ vault.errorMessage.value }}</p>
+          <p v-if="vault.hasPendingCommit.value" class="warning">Alterações financeiras aguardando gravação cifrada.</p>
+          <p v-else-if="vault.lastSavedAt.value" class="saved-state">
+            Cifrado e salvo às {{ new Date(vault.lastSavedAt.value).toLocaleTimeString() }}
+          </p>
+          <form v-if="!vault.isUnlocked.value && !vault.hasPasskey.value" class="vault-form" @submit.prevent="registerVault">
+            <Label class="form-label">
+              Nome do cofre
+              <Input v-model="userLabel" autocomplete="name" maxlength="80" required />
+            </Label>
+            <Button :disabled="vault.isBusy.value">
+              {{ vault.isBusy.value ? 'Criando…' : 'Criar cofre com Passkey' }}
+            </Button>
+          </form>
+          <Button
+            v-else-if="!vault.isUnlocked.value"
+            :disabled="vault.isBusy.value || !vault.hasPasskey.value"
+            @click="unlockVault"
+          >
+            {{ vault.isBusy.value ? 'Desbloqueando…' : 'Desbloquear com Passkey' }}
+          </Button>
+          <p v-if="!vault.isUnlocked.value" class="hint">
+            Os dados financeiros ficam apenas no dispositivo e são persistidos no envelope cifrado do cofre.
+          </p>
+        </Card>
+        <Card v-if="vault.isUnlocked.value" as="form" class="panel settings-form" @submit.prevent="saveSettings">
           <h2>Configurar ciclos financeiros</h2>
           <Label class="form-label">Data inicial do ciclo <DateInput v-model="settingDate" required /></Label>
           <Button type="submit">Salvar configurações</Button>
@@ -453,6 +571,15 @@ const titles: Record<string, string> = {
             </div>
           </template>
         </Card>
+        <Card as="section" class="panel sample-csv-panel">
+          <h2>CSV de exemplo</h2>
+          <p>Baixe um arquivo com exemplos de previsão e compra. Antes de importar, substitua os nomes fictícios de conta e cartão e ajuste as datas de ciclo para as configuradas no seu cofre.</p>
+          <div class="csv-contract">
+            <p>Vai gerar os lançamentos com ajuda de uma IA? Copie as instruções do contrato para incluir no seu prompt.</p>
+            <Button type="button" variant="outline" @click="copyCsvContractPrompt">Copiar prompt do contrato</Button>
+          </div>
+          <Button type="button" variant="outline" @click="downloadSampleCsv">Baixar CSV de exemplo</Button>
+        </Card>
       </template>
 
       <Card as="section" v-else class="panel">
@@ -465,19 +592,24 @@ const titles: Record<string, string> = {
 
 <style scoped>
 .finance-page { width: min(var(--content-width), calc(100% - var(--space-8))); margin: 0 auto; padding: var(--space-8) 0 var(--space-16); color: var(--foreground); }
-.page-header h1 { margin: 0.3rem 0; font-size: var(--font-size-display); }
-.page-header p { color: var(--muted-foreground); }
-.eyebrow { color: var(--primary) !important; font-size: var(--font-size-xs); font-weight: 800; letter-spacing: var(--tracking-wide); text-transform: uppercase; }
 .panel { margin: var(--space-4) 0; padding: var(--space-5); border: 1px solid var(--border); border-radius: var(--space-4); background: var(--card); }
 .panel h2 { margin-top: 0; }
-.cycle-controls { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); text-align: center; }
-.cycle-controls h2 { margin: 0; font-size: var(--font-size-lg); }
+.vault-status { display: flex; align-items: center; gap: var(--space-2); }
+.vault-status button { margin-left: auto; }
+.status-dot { width: var(--space-3); height: var(--space-3); border-radius: 50%; background: var(--destructive); }
+.status-dot.active { background: var(--primary); }
+.vault-form { display: flex; align-items: end; gap: var(--space-3); margin-top: var(--space-4); }
+.vault-form label { flex: 1; }
+.warning { color: var(--warning); }
+.saved-state { color: var(--success); font-size: var(--font-size-sm); }
 button { padding: var(--space-3) var(--space-4); border: 0; border-radius: var(--space-2-5); background: var(--primary); color: var(--primary-foreground); font: inherit; font-weight: 700; cursor: pointer; }
 .secondary { background: var(--border); color: var(--foreground); }
 input, select { width: 100%; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--space-2); background: var(--control-background); color: var(--foreground); font: inherit; }
 label { display: grid; gap: var(--space-2); color: var(--foreground); }
 .filter-label { max-width: 20rem; margin: var(--space-4) 0; }
 .payment-form, .settings-form, .import-panel, .manual-operation { display: grid; gap: var(--space-4); }
+.csv-contract { display: grid; justify-items: start; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--space-3); background: var(--muted); }
+.csv-contract p, .sample-csv-panel p { margin: 0; color: var(--muted-foreground); }
 .payment-form { grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border); }
 .manual-operation { grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
 .manual-operation h2 { grid-column: 1 / -1; }
@@ -499,5 +631,6 @@ a { color: var(--primary); }
 @media (max-width: 650px) {
   .filters { grid-template-columns: 1fr; }
   .payable { display: block; }
+  .vault-form { align-items: stretch; flex-direction: column; }
 }
 </style>

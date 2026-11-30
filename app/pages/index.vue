@@ -61,11 +61,12 @@ function lock() {
 
 <template>
   <main class="page">
-    <header class="hero">
-      <p class="eyebrow">PWA · offline · AES-GCM 256</p>
-      <h1>Cofre local com Passkey</h1>
-      <p>As notas são cifradas no navegador. A chave existe apenas em memória após autenticação.</p>
-    </header>
+    <PageHeader
+      eyebrow="PWA · offline · AES-GCM 256"
+      title="Cofre local com Passkey"
+      description="As notas são cifradas no navegador. A chave existe apenas em memória após autenticação."
+      variant="hero"
+    />
 
     <Card as="section" class="panel status-panel" aria-live="polite">
       <div>
@@ -173,10 +174,6 @@ input, textarea {
   background: var(--control-background);
 }
 .page { width: min(760px, calc(100% - var(--space-8))); margin: 0 auto; padding: var(--space-16) 0; }
-.hero { margin-bottom: var(--space-8); }
-.hero h1 { margin: var(--space-2) 0; font-size: var(--font-size-hero); letter-spacing: -0.05em; }
-.hero p { color: var(--muted-foreground); line-height: var(--line-height-relaxed); }
-.eyebrow { color: var(--primary) !important; font-size: var(--font-size-xs); font-weight: 800; letter-spacing: var(--tracking-wider); text-transform: uppercase; }
 .panel { margin: var(--space-4) 0; padding: var(--space-6); border: 1px solid var(--border); border-radius: var(--space-4); background: var(--card); }
 .panel h2 { margin-top: 0; }
 .status-panel p, .hint, .envelope p { color: var(--muted-foreground); font-size: var(--font-size-sm); }

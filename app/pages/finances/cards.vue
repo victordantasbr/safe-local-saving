@@ -1,7 +1,12 @@
 <script setup lang="ts">
-import DateInput from '../../components/financial/DateInput.vue'
-import FinancialNavigation from '../../components/financial/FinancialNavigation.vue'
-import { cycleForDate } from '../../modules/financial/domain/cycles'
+import { toast } from 'vue-sonner'
+import CycleSelector from '../../modules/financial/components/CycleSelector.vue'
+import DateInput from '../../modules/financial/components/DateInput.vue'
+import FinancialLockedPanel from '../../modules/financial/components/FinancialLockedPanel.vue'
+import FinancialNavigation from '../../modules/financial/components/FinancialNavigation.vue'
+import FinancialResourceList from '../../modules/financial/components/FinancialResourceList.vue'
+import MoneyInput from '../../modules/financial/components/MoneyInput.vue'
+import { cycleForDate, getCycle, monthlyCycleLabel } from '../../modules/financial/domain/cycles'
 import { formatMoney, moneyFromDecimal } from '../../modules/financial/domain/money'
 import { useFinancialStore } from '../../stores/financial'
 import { useFinancialPersistence } from '../../stores/financialPersistence'
@@ -27,26 +32,48 @@ const invoiceAccountId = ref('')
 const invoiceAmount = ref('')
 const invoiceDate = ref(todayLocal())
 const invoiceCycleStartDate = ref('')
-const actionMessage = ref('')
-const currentCycle = computed(() => cycleForDate(
+const cycleIndex = ref(cycleForDate(
   financial.settings.cycleStartDate,
   'monthly',
   todayLocal(),
-))
-const cards = computed(() => financial.cards.map((card) => ({
-  ...card,
-  obligation: financial.cardObligation(card.id, currentCycle.value.startDate),
-})))
+).index)
+const cycle = computed(() => getCycle(financial.settings.cycleStartDate, 'monthly', cycleIndex.value))
+const cards = computed(() => financial.cards.map((card) => {
+  const obligation = financial.cardObligation(card.id, cycle.value.startDate)
+  return {
+    ...card,
+    obligation,
+    inactiveLabel: 'desativado',
+    details: [
+      `Total projetado no cartão: ${formatMoney(obligation)}`,
+      ...financial.purchases
+        .filter((purchase) => purchase.cardId === card.id)
+        .map((purchase) => `${purchase.description} · ${purchase.installments.length} parcelas · ${formatMoney(purchase.totalAmount)}`),
+    ],
+  }
+}))
 const activeCards = computed(() => financial.cards.filter((card) => card.active))
 const activeAccounts = computed(() => financial.accounts.filter((account) => account.active))
 const invoiceObligation = computed(() => invoiceCardId.value
-  ? financial.cardObligation(invoiceCardId.value, invoiceCycleStartDate.value || currentCycle.value.startDate)
+  ? financial.cardObligation(invoiceCardId.value, invoiceCycleStartDate.value || cycle.value.startDate)
   : null)
 const syncCycleStartDate = computed(() => cycleForDate(
   financial.settings.cycleStartDate,
   'monthly',
   observationDate.value,
 ).startDate)
+
+watch(() => financial.settings.cycleStartDate, () => {
+  cycleIndex.value = cycleForDate(
+    financial.settings.cycleStartDate,
+    'monthly',
+    todayLocal(),
+  ).index
+})
+
+function moveCycle(direction: -1 | 1) {
+  cycleIndex.value += direction
+}
 
 function createCard() {
   errorMessage.value = ''
@@ -103,18 +130,17 @@ function synchronizeCard() {
 
 function createPurchase() {
   errorMessage.value = ''
-  actionMessage.value = ''
   try {
     financial.addCardPurchase({
       description: purchaseDescription.value,
       amount: moneyFromDecimal(purchaseAmount.value),
       date: purchaseDate.value,
-      cycleStartDate: purchaseCycleStartDate.value || currentCycle.value.startDate,
+      cycleStartDate: purchaseCycleStartDate.value || cycle.value.startDate,
       cardId: purchaseCardId.value,
       installments: installmentCount.value,
       paidInstallments: paidInstallments.value,
     })
-    actionMessage.value = 'Compra registrada.'
+    toast.success('Compra registrada.')
     purchaseDescription.value = ''
     purchaseAmount.value = ''
     paidInstallments.value = 0
@@ -126,18 +152,17 @@ function createPurchase() {
 
 function payInvoice() {
   errorMessage.value = ''
-  actionMessage.value = ''
   try {
     if (!invoiceCardId.value || !invoiceAccountId.value) throw new Error('Selecione uma conta e um cartão.')
     financial.payCardInvoice({
       description: 'Pagamento integral da fatura',
       amount: moneyFromDecimal(invoiceAmount.value),
       date: invoiceDate.value,
-      cycleStartDate: invoiceCycleStartDate.value || currentCycle.value.startDate,
+      cycleStartDate: invoiceCycleStartDate.value || cycle.value.startDate,
       accountId: invoiceAccountId.value,
       cardId: invoiceCardId.value,
     })
-    actionMessage.value = 'Fatura paga integralmente.'
+    toast.success('Fatura paga integralmente.')
     invoiceAmount.value = ''
   } catch (error) {
     errorMessage.value = messageFor(error, 'Não foi possível pagar a fatura.')
@@ -156,27 +181,31 @@ function messageFor(error: unknown, fallback: string) {
 
 <template>
   <main class="finance-page">
-    <header class="page-header">
-      <p class="eyebrow">Módulo financeiro · armazenamento local cifrado</p>
-      <h1>Cartões</h1>
-      <p>Gerencie cartões e acompanhe compras, faturas e limites disponíveis.</p>
-    </header>
+    <PageHeader
+      module-name="financeiro"
+      title="Cartões"
+      description="Gerencie cartões e acompanhe compras, faturas e limites disponíveis."
+    />
 
     <FinancialNavigation />
 
-    <Card as="section" v-if="!vault.isUnlocked.value" class="locked-panel">
-      <h2>Cofre bloqueado</h2>
-      <p>Desbloqueie o cofre para acessar e gerenciar seus cartões.</p>
-      <NuxtLink to="/finances">Voltar ao resumo para desbloquear</NuxtLink>
-      <p v-if="vault.errorMessage.value" class="error" role="alert">{{ vault.errorMessage.value }}</p>
-    </Card>
+    <FinancialLockedPanel
+      v-if="!vault.isUnlocked.value"
+      description="Desbloqueie o cofre para acessar e gerenciar seus cartões."
+      return-label="Acessar configurações do cofre"
+      :error-message="vault.errorMessage.value"
+    />
 
     <template v-else>
       <p v-if="errorMessage || vault.errorMessage.value" class="error" role="alert">
         {{ errorMessage || vault.errorMessage.value }}
       </p>
-      <p v-if="actionMessage" class="success" role="status">{{ actionMessage }}</p>
-
+      <CycleSelector
+        :label="monthlyCycleLabel(cycle.startDate)"
+        :date-range="`${cycle.startDate} — ${cycle.endDate}`"
+        :estimated="cycle.estimated"
+        @change="moveCycle"
+      />
       <div class="content-grid">
         <Card as="section" class="panel">
           <h2>Novo cartão</h2>
@@ -203,7 +232,7 @@ function messageFor(error: unknown, fallback: string) {
             </Label>
             <Label class="form-label">
               Limite disponível observado (R$)
-              <Input v-model="observedObligation" type="text" inputmode="decimal" placeholder="0,00" required />
+              <MoneyInput v-model="observedObligation" required />
             </Label>
             <Label class="form-label">
               Data da observação
@@ -225,7 +254,7 @@ function messageFor(error: unknown, fallback: string) {
             </Label>
             <Label class="form-label">
               Valor total (R$)
-              <Input v-model="purchaseAmount" type="text" inputmode="decimal" placeholder="0,00" required />
+              <MoneyInput v-model="purchaseAmount" required />
             </Label>
             <Label class="form-label">
               Cartão
@@ -279,7 +308,7 @@ function messageFor(error: unknown, fallback: string) {
             <p class="hint">Total projetado da fatura: {{ invoiceObligation ? formatMoney(invoiceObligation) : 'Selecione um cartão' }}</p>
             <Label class="form-label">
               Valor integral pago (R$)
-              <Input v-model="invoiceAmount" type="text" inputmode="decimal" placeholder="0,00" required />
+              <MoneyInput v-model="invoiceAmount" required />
             </Label>
             <Label class="form-label">
               Data efetiva
@@ -291,41 +320,24 @@ function messageFor(error: unknown, fallback: string) {
       </div>
 
       <Card as="section" class="panel card-panel">
-        <h2>Cartões cadastrados</h2>
-        <p v-if="cards.length === 0" class="hint">Nenhum cartão cadastrado.</p>
-        <ul v-else class="card-list">
-          <li v-for="card in cards" :key="card.id" class="card-item">
-            <div class="card-details">
-              <form v-if="editingCardId === card.id" class="edit-form" @submit.prevent="saveEdit(card.id)">
-                <Label :for="`card-name-${card.id}`" class="form-label">Nome do cartão</Label>
-                <Input :id="`card-name-${card.id}`" v-model="editingName" maxlength="120" required />
-                <Button type="submit">Salvar nome</Button>
-                <Button type="button" @click="editingCardId = null" variant="secondary">Cancelar</Button>
-              </form>
-              <template v-else>
-                <h3>{{ card.name }} <small v-if="!card.active">(desativado)</small></h3>
-                <p>Total projetado no cartão: <strong>{{ formatMoney(card.obligation) }}</strong></p>
-                <p v-for="purchase in financial.purchases.filter((item) => item.cardId === card.id)" :key="purchase.id">
-                  {{ purchase.description }} · {{ purchase.installments.length }} parcelas · {{ formatMoney(purchase.totalAmount) }}
-                </p>
-              </template>
-            </div>
-            <div v-if="editingCardId !== card.id" class="actions">
-              <Button type="button" :aria-label="`Editar ${card.name}`" @click="beginEdit(card.id, card.name)" variant="secondary">
-                Editar
-              </Button>
-              <Button
-                v-if="card.active"
-                type="button"
-               
-                :aria-label="`Desativar ${card.name}`"
-                @click="deactivateCard(card.id)"
-               variant="destructive">
-                Desativar
-              </Button>
-            </div>
-          </li>
-        </ul>
+        <FinancialResourceList
+          title="Cartões cadastrados"
+          empty-message="Nenhum cartão cadastrado."
+          :items="cards"
+          :editing-id="editingCardId"
+          show-actions
+          @edit="beginEdit($event.id, $event.name)"
+          @deactivate="deactivateCard"
+        >
+          <template #editor="{ item }">
+            <form class="edit-form" @submit.prevent="saveEdit(item.id)">
+              <Label :for="`card-name-${item.id}`" class="form-label">Nome do cartão</Label>
+              <Input :id="`card-name-${item.id}`" v-model="editingName" maxlength="120" required />
+              <Button type="submit">Salvar nome</Button>
+              <Button type="button" @click="editingCardId = null" variant="secondary">Cancelar</Button>
+            </form>
+          </template>
+        </FinancialResourceList>
       </Card>
     </template>
   </main>
@@ -333,13 +345,10 @@ function messageFor(error: unknown, fallback: string) {
 
 <style scoped>
 .finance-page { width: min(var(--content-width), calc(100% - var(--space-8))); margin: 0 auto; padding: var(--space-10) 0 var(--space-16); color: var(--foreground); }
-.page-header { margin-bottom: var(--space-6); }
-.page-header h1 { margin: var(--space-1-5) 0; font-size: var(--font-size-display); }
-.page-header p, .hint { color: var(--muted-foreground); line-height: 1.5; }
-.eyebrow { color: var(--primary) !important; font-size: var(--font-size-xs); font-weight: 800; letter-spacing: var(--tracking-wide); text-transform: uppercase; }
+.hint { color: var(--muted-foreground); line-height: 1.5; }
 .content-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
-.panel, .locked-panel { margin-top: var(--space-4); padding: var(--space-5); border: 1px solid var(--border); border-radius: var(--space-4); background: var(--card); }
-.panel h2, .locked-panel h2 { margin-top: 0; }
+.panel { margin-top: var(--space-4); padding: var(--space-5); border: 1px solid var(--border); border-radius: var(--space-4); background: var(--card); }
+.panel h2 { margin-top: 0; }
 .form-grid { display: grid; gap: var(--space-4); }
 label { display: grid; gap: var(--space-2); font-weight: 600; }
 input, select { width: 100%; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--space-2); background: var(--control-background); color: var(--foreground); font: inherit; }
@@ -350,21 +359,12 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .hint { margin: 0; font-size: var(--font-size-sm); }
 .error { color: var(--destructive); overflow-wrap: anywhere; }
 .success { color: var(--success); }
-.locked-panel a { color: var(--primary); }
 .card-panel { margin-top: var(--space-4); }
-.card-list { display: grid; gap: var(--space-3-5); margin: 0; padding: 0; list-style: none; }
-.card-item { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-4) 0; border-top: 1px solid var(--border); }
-.card-details { min-width: 0; }
-.card-details h3, .card-details p { margin: 0.2rem 0; }
-.card-details small { color: var(--muted-foreground); font-weight: 400; }
-.card-details strong { overflow-wrap: anywhere; }
-.actions, .edit-form { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.edit-form { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .edit-form label { flex-basis: 100%; }
 .edit-form input { min-width: 12rem; }
 button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 @media (max-width: 700px) {
   .content-grid { grid-template-columns: 1fr; }
-  .card-item { align-items: flex-start; flex-direction: column; }
-  .actions { width: 100%; }
 }
 </style>
