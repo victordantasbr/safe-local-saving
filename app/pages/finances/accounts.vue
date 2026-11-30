@@ -18,7 +18,7 @@ const observedBalance = ref('')
 const observationDate = ref(todayLocal())
 const currentCycle = computed(() => cycleForDate(
   financial.settings.cycleStartDate,
-  financial.settings.periodicity,
+  'monthly',
   todayLocal(),
 ))
 const accounts = computed(() => financial.accounts.map((account) => ({
@@ -27,7 +27,7 @@ const accounts = computed(() => financial.accounts.map((account) => ({
 })))
 const syncCycleStartDate = computed(() => cycleForDate(
   financial.settings.cycleStartDate,
-  financial.settings.periodicity,
+  'monthly',
   observationDate.value,
 ).startDate)
 

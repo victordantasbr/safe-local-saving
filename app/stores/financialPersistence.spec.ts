@@ -94,7 +94,7 @@ describe('financial persistence', () => {
     expect(vault.lock).toHaveBeenCalledOnce()
     expect(financial.accounts).toEqual([])
     expect(notes.notes).toEqual([])
-    expect(financial.version).toBe(1)
+    expect(financial.version).toBe(2)
     expect(persistence.state.value).toBe('locked')
     expect(vault.scheduleCommit).not.toHaveBeenCalled()
   })
@@ -116,7 +116,7 @@ describe('financial persistence', () => {
     vault.isUnlocked.value = true
     vault.unlock.mockResolvedValue({
       ...createInitialFinancialState(),
-      version: 2,
+      version: 3,
     } as unknown as FinancialState)
     vi.stubGlobal('useSafeStorage', () => vault)
     const persistence = useFinancialPersistence()

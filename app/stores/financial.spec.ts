@@ -52,7 +52,7 @@ describe('financial store', () => {
       forecastId: forecast.id,
     })
     expect(getPayables(store.$state, '2025-01-01')[0]).toMatchObject({ status: 'partial' })
-    expect(moneyToCents(store.accountBalance(account.id, '2025-01-01'))).toBe(20_00n)
+    expect(moneyToCents(store.accountBalanceProjected(account.id, '2025-01-01'))).toBe(20_00n)
     expect(() => store.recordPayment({
       description: 'Excesso',
       amount: moneyFromDecimal('60.00'),
@@ -124,10 +124,41 @@ describe('financial store', () => {
       installments: 3,
     })
 
-    expect(moneyToCents(store.accountBalance(account.id, '2025-05-31'))).toBe(50_00n)
+    expect(moneyToCents(store.accountBalanceProjected(account.id, '2025-05-31'))).toBe(50_00n)
     expect(moneyToCents(store.cardObligation(card.id, '2025-02-28'))).toBe(666n)
-    store.setCycleSettings({ cycleStartDate: '2025-03-01', periodicity: 'weekly' })
+    store.setCycleSettings({ cycleStartDate: '2025-03-01', periodicity: 'monthly' })
     expect(moneyToCents(store.cardObligation(card.id, '2025-03-31'))).toBe(999n)
-    expect('periodicity' in purchase ? purchase.periodicity : null).toBe('monthly')
+    expect('periodicity' in purchase ? purchase.periodicity : null).toBe(null)
+  })
+
+  it('cancels consolidated operations without deleting history and restores a pending forecast', () => {
+    const store = useFinancialStore()
+    const account = store.addAccount({ name: 'Conta', initialBalance: moneyFromDecimal('100.00') })
+    const forecast = store.addForecast({
+      description: 'Aluguel',
+      amount: moneyFromDecimal('80.00'),
+      cycleStartDate: '2025-01-01',
+      frequency: 'once',
+      kind: 'expense',
+      paymentMethod: 'cash',
+      accountId: account.id,
+    })
+    const operation = store.recordPayment({
+      description: 'Aluguel pago',
+      amount: moneyFromDecimal('80.00'),
+      date: '2025-01-05',
+      cycleStartDate: '2025-01-01',
+      method: 'cash',
+      accountId: account.id,
+      forecastId: forecast.id,
+    })
+
+    store.cancelOperation(operation.id, 'Lançamento incorreto')
+
+    expect(store.operations).toHaveLength(1)
+    expect(store.operations[0].status).toBe('cancelled')
+    expect(store.operations[0].cancellationReason).toBe('Lançamento incorreto')
+    expect(moneyToCents(store.accountBalance(account.id, '2025-01-01'))).toBe(100_00n)
+    expect(getPayables(store.$state, '2025-01-01')[0].status).toBe('pending')
   })
 })

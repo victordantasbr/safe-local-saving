@@ -6,12 +6,12 @@ describe('financial state', () => {
   it('creates a versioned empty state and restores it', () => {
     const state = createInitialFinancialState('2025-01-31')
     expect(validateFinancialState(state)).toEqual(state)
-    expect(state.version).toBe(1)
+    expect(state.version).toBe(2)
   })
 
   it('rejects unsupported versions, malformed money and duplicated ids', () => {
     const state = createInitialFinancialState('2025-01-31')
-    expect(() => validateFinancialState({ ...state, version: 2 })).toThrow(/incompatível/)
+    expect(() => validateFinancialState({ ...state, version: 3 })).toThrow(/incompatível/)
 
     const id = createUuidV7()
     const invalidMoney = {

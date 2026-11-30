@@ -30,7 +30,7 @@ const invoiceCycleStartDate = ref('')
 const actionMessage = ref('')
 const currentCycle = computed(() => cycleForDate(
   financial.settings.cycleStartDate,
-  financial.settings.periodicity,
+  'monthly',
   todayLocal(),
 ))
 const cards = computed(() => financial.cards.map((card) => ({
@@ -44,7 +44,7 @@ const invoiceObligation = computed(() => invoiceCardId.value
   : null)
 const syncCycleStartDate = computed(() => cycleForDate(
   financial.settings.cycleStartDate,
-  financial.settings.periodicity,
+  'monthly',
   observationDate.value,
 ).startDate)
 
@@ -97,7 +97,7 @@ function synchronizeCard() {
     })
     observedObligation.value = ''
   } catch (error) {
-    errorMessage.value = messageFor(error, 'Não foi possível sincronizar a obrigação.')
+    errorMessage.value = messageFor(error, 'Não foi possível sincronizar o limite disponível.')
   }
 }
 
@@ -159,7 +159,7 @@ function messageFor(error: unknown, fallback: string) {
     <header class="page-header">
       <p class="eyebrow">Módulo financeiro · armazenamento local cifrado</p>
       <h1>Cartões</h1>
-      <p>Gerencie cartões e acompanhe as obrigações projetadas sem perder o histórico.</p>
+      <p>Gerencie cartões e acompanhe compras, faturas e limites disponíveis.</p>
     </header>
 
     <FinancialNavigation />
@@ -190,7 +190,7 @@ function messageFor(error: unknown, fallback: string) {
         </Card>
 
         <Card as="section" class="panel">
-          <h2>Sincronizar obrigação observada</h2>
+          <h2>Sincronizar limite disponível observado</h2>
           <form class="form-grid" @submit.prevent="synchronizeCard">
             <Label class="form-label">
               Cartão ativo
@@ -202,15 +202,15 @@ function messageFor(error: unknown, fallback: string) {
               </NativeSelect>
             </Label>
             <Label class="form-label">
-              Obrigação observada (R$)
+              Limite disponível observado (R$)
               <Input v-model="observedObligation" type="text" inputmode="decimal" placeholder="0,00" required />
             </Label>
             <Label class="form-label">
               Data da observação
               <DateInput v-model="observationDate" required />
             </Label>
-            <p class="hint">A diferença para a obrigação projetada será registrada como ajuste, sem apagar operações.</p>
-            <Button type="submit" :disabled="!financial.cards.some((card) => card.active)">Sincronizar obrigação</Button>
+            <p class="hint">A diferença para o limite projetado será registrada como ajuste, sem apagar operações.</p>
+            <Button type="submit" :disabled="!financial.cards.some((card) => card.active)">Sincronizar limite</Button>
           </form>
         </Card>
       </div>
@@ -276,7 +276,7 @@ function messageFor(error: unknown, fallback: string) {
               Ciclo da fatura
               <DateInput v-model="invoiceCycleStartDate" />
             </Label>
-            <p class="hint">Obrigação projetada: {{ invoiceObligation ? formatMoney(invoiceObligation) : 'Selecione um cartão' }}</p>
+            <p class="hint">Total projetado da fatura: {{ invoiceObligation ? formatMoney(invoiceObligation) : 'Selecione um cartão' }}</p>
             <Label class="form-label">
               Valor integral pago (R$)
               <Input v-model="invoiceAmount" type="text" inputmode="decimal" placeholder="0,00" required />
@@ -304,7 +304,7 @@ function messageFor(error: unknown, fallback: string) {
               </form>
               <template v-else>
                 <h3>{{ card.name }} <small v-if="!card.active">(desativado)</small></h3>
-                <p>Obrigação no ciclo atual: <strong>{{ formatMoney(card.obligation) }}</strong></p>
+                <p>Total projetado no cartão: <strong>{{ formatMoney(card.obligation) }}</strong></p>
                 <p v-for="purchase in financial.purchases.filter((item) => item.cardId === card.id)" :key="purchase.id">
                   {{ purchase.description }} · {{ purchase.installments.length }} parcelas · {{ formatMoney(purchase.totalAmount) }}
                 </p>

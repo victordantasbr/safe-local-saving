@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { InfoIcon } from '@lucide/vue'
 import FinancialNavigation from '../../components/financial/FinancialNavigation.vue'
-import { cycleForDate, getCycle } from '../../modules/financial/domain/cycles'
-import { cycleTotals, accountBalanceAt, cardObligationAt } from '../../modules/financial/domain/ledger'
+import { cycleForDate, getCycle, monthlyCycleLabel } from '../../modules/financial/domain/cycles'
+import { cycleTotals, accountBalanceAt, accountBalanceProjectedAt, cardAvailableLimitRealizedAt, cardAvailableLimitProjectedAt } from '../../modules/financial/domain/ledger'
 import { formatMoney } from '../../modules/financial/domain/money'
 import { useFinancialStore } from '../../stores/financial'
 import { useFinancialPersistence } from '../../stores/financialPersistence'
@@ -10,26 +11,28 @@ const financial = useFinancialStore()
 const vault = useFinancialPersistence()
 const cycleIndex = ref(cycleForDate(
   financial.settings.cycleStartDate,
-  financial.settings.periodicity,
+  'monthly',
   new Date().toISOString().slice(0, 10),
 ).index)
 const userLabel = ref('Meu cofre')
-const cycle = computed(() => getCycle(financial.settings.cycleStartDate, financial.settings.periodicity, cycleIndex.value))
+const cycle = computed(() => getCycle(financial.settings.cycleStartDate, 'monthly', cycleIndex.value))
 const totals = computed(() => cycleTotals(financial.$state, cycle.value.startDate))
 const accountBalances = computed(() => financial.accounts.map((account) => ({
   ...account,
-  balance: accountBalanceAt(financial.$state, account.id, cycle.value.startDate),
+  realized: accountBalanceAt(financial.$state, account.id, cycle.value.startDate),
+  projected: accountBalanceProjectedAt(financial.$state, account.id, cycle.value.startDate),
 })))
 const cardBalances = computed(() => financial.cards.map((card) => ({
   ...card,
-  balance: cardObligationAt(financial.$state, card.id, cycle.value.startDate),
+  realized: cardAvailableLimitRealizedAt(financial.$state, card.id, cycle.value.startDate),
+  projected: cardAvailableLimitProjectedAt(financial.$state, card.id, cycle.value.startDate),
 })))
-const hasNegativeBalance = computed(() => accountBalances.value.some((account) => account.balance.startsWith('-')))
+const hasNegativeBalance = computed(() => accountBalances.value.some((account) => account.projected.startsWith('-')))
 
-watch([() => financial.settings.cycleStartDate, () => financial.settings.periodicity], () => {
+watch(() => financial.settings.cycleStartDate, () => {
   cycleIndex.value = cycleForDate(
     financial.settings.cycleStartDate,
-    financial.settings.periodicity,
+    'monthly',
     new Date().toISOString().slice(0, 10),
   ).index
 })
@@ -56,7 +59,7 @@ async function unlockVault() {
     <header class="page-header">
       <p class="eyebrow">Módulo financeiro · armazenamento local cifrado</p>
       <h1>Resumo financeiro</h1>
-      <p>Receitas, obrigações e saldos por ciclo. Ciclos futuros são estimativas.</p>
+      <p>Receitas, gastos e saldos por ciclo. Ciclos futuros são estimativas.</p>
     </header>
 
     <FinancialNavigation />
@@ -96,27 +99,51 @@ async function unlockVault() {
         <Button aria-label="Ciclo anterior" @click="cycleIndex--" variant="secondary">←</Button>
         <div>
           <p class="eyebrow">{{ cycle.estimated ? 'Estimativa' : 'Ciclo configurado' }}</p>
-          <h2>{{ cycle.startDate }} — {{ cycle.endDate }}</h2>
+          <h2>{{ monthlyCycleLabel(cycle.startDate) }} <small>{{ cycle.startDate }} — {{ cycle.endDate }}</small></h2>
         </div>
         <Button aria-label="Próximo ciclo" @click="cycleIndex++" variant="secondary">→</Button>
       </Card>
 
       <section class="summary-grid" aria-label="Totais do ciclo">
         <Card as="article" class="summary-card">
-          <span>Entradas previstas</span>
-          <strong>{{ formatMoney(totals.expectedIncome) }}</strong>
-          <small>Recebidas: {{ formatMoney(totals.received) }}</small>
+          <span>Entradas do ciclo</span>
+          <div class="expense-comparison">
+            <div>
+              <small>Previstas</small>
+              <strong>{{ formatMoney(totals.expectedIncome) }}</strong>
+            </div>
+            <div>
+              <small>Recebidas</small>
+              <strong>{{ formatMoney(totals.received) }}</strong>
+            </div>
+          </div>
+          <small class="summary-caption">
+            <InfoIcon :size="14" aria-hidden="true" />
+            <span>Inclui recebimentos registrados; transferências entre contas não são entradas.</span>
+          </small>
         </Card>
         <Card as="article" class="summary-card">
-          <span>Obrigações previstas</span>
-          <strong>{{ formatMoney(totals.expectedExpenses) }}</strong>
-          <small>Pagas: {{ formatMoney(totals.paid) }}</small>
+          <span>Gastos do ciclo</span>
+          <div class="expense-comparison">
+            <div>
+              <small>Previstos</small>
+              <strong>{{ formatMoney(totals.expectedExpenses) }}</strong>
+            </div>
+            <div>
+              <small>Realizados</small>
+              <strong>{{ formatMoney(totals.realizedExpenses) }}</strong>
+            </div>
+          </div>
+          <small class="summary-caption">
+            <InfoIcon :size="14" aria-hidden="true" />
+            <span>Inclui pagamentos e compras no cartão; pagar a fatura não conta novamente.</span>
+          </small>
         </Card>
       </section>
 
       <Card as="section" v-if="hasNegativeBalance" class="risk-panel" role="status">
         <strong>Há saldo projetado negativo</strong>
-        <p>Revise as contas e obrigações deste ciclo.</p>
+        <p>Revise as contas e os gastos previstos deste ciclo.</p>
       </Card>
 
       <div class="balance-columns">
@@ -126,18 +153,22 @@ async function unlockVault() {
           <ul v-else>
             <li v-for="account in accountBalances" :key="account.id">
               <span>{{ account.name }}<small v-if="!account.active"> · desativada</small></span>
-              <strong :class="{ negative: account.balance.startsWith('-') }">{{ formatMoney(account.balance) }}</strong>
+              <strong :class="{ negative: account.projected.startsWith('-') }">
+                Realizado {{ formatMoney(account.realized) }} · Projetado {{ formatMoney(account.projected) }}
+              </strong>
             </li>
           </ul>
           <NuxtLink to="/finances/accounts">Gerenciar contas</NuxtLink>
         </Card>
         <Card as="section" class="data-panel">
-          <h2>Obrigações por cartão</h2>
+          <h2>Limite disponível por cartão</h2>
           <p v-if="!cardBalances.length" class="hint">Cadastre um cartão para acompanhar compras e faturas.</p>
           <ul v-else>
             <li v-for="card in cardBalances" :key="card.id">
               <span>{{ card.name }}<small v-if="!card.active"> · desativado</small></span>
-              <strong>{{ formatMoney(card.balance) }}</strong>
+              <strong>
+                Realizado {{ formatMoney(card.realized) }} · Projetado {{ formatMoney(card.projected) }}
+              </strong>
             </li>
           </ul>
           <NuxtLink to="/finances/cards">Gerenciar cartões</NuxtLink>
@@ -187,6 +218,10 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); margin: var(--space-4) 0; }
 .summary-card { display: grid; gap: var(--space-2); padding: var(--space-5); }
 .summary-card strong { font-size: var(--font-size-2xl); }
+.expense-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.expense-comparison > div { display: grid; gap: var(--space-1); }
+.summary-caption { display: flex; align-items: flex-start; gap: var(--space-1-5); font-size: var(--font-size-sm); line-height: 1.5; }
+.summary-caption svg { flex: none; margin-top: 2px; }
 .balance-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
 .data-panel { padding: var(--space-5); }
 .data-panel h2 { margin-top: 0; }

@@ -8,6 +8,11 @@ export interface Cycle {
   estimated: boolean
 }
 
+export function monthlyCycleLabel(cycleStart: string): string {
+  const date = parseIsoDate(cycleStart)
+  return `${String(date.getUTCMonth() + 1).padStart(2, '0')}/${date.getUTCFullYear()}`
+}
+
 const MONTHS_PER_CYCLE: Partial<Record<CyclePeriodicity, number>> = {
   monthly: 1,
   bimonthly: 2,

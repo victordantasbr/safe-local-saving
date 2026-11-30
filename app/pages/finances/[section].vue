@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import DateInput from '../../components/financial/DateInput.vue'
 import FinancialNavigation from '../../components/financial/FinancialNavigation.vue'
-import { cycleForDate, cyclesAround, getCycle, type CyclePeriodicity } from '../../modules/financial/domain/cycles'
+import { cycleForDate, cyclesAround, getCycle, monthlyCycleLabel, type CyclePeriodicity } from '../../modules/financial/domain/cycles'
 import { cycleTotals, getPayables } from '../../modules/financial/domain/ledger'
 import { formatMoney, moneyFromDecimal } from '../../modules/financial/domain/money'
 import { parseAndValidateCsv, type CsvImportResult } from '../../modules/financial/import/csv'
@@ -14,13 +14,13 @@ const financial = useFinancialStore()
 const vault = useFinancialPersistence()
 const cycleIndex = ref(cycleForDate(
   financial.settings.cycleStartDate,
-  financial.settings.periodicity,
+  'monthly',
   new Date().toISOString().slice(0, 10),
 ).index)
-const cycle = computed(() => getCycle(financial.settings.cycleStartDate, financial.settings.periodicity, cycleIndex.value))
+const cycle = computed(() => getCycle(financial.settings.cycleStartDate, 'monthly', cycleIndex.value))
 const cycles = computed(() => cyclesAround(
   financial.settings.cycleStartDate,
-  financial.settings.periodicity,
+  'monthly',
   cycleIndex.value - 2,
   5,
 ))
@@ -51,7 +51,7 @@ const selectedFileName = ref('')
 const csvResult = ref<CsvImportResult | null>(null)
 const csvImportError = ref('')
 const settingDate = ref(financial.settings.cycleStartDate)
-const settingPeriodicity = ref<CyclePeriodicity>(financial.settings.periodicity)
+const settingPeriodicity = ref<CyclePeriodicity>('monthly')
 
 const selectedPayable = computed(() => payables.value.find((item) => item.id === selectedPayableId.value))
 const displayedPayables = computed(() => payables.value.filter((item) =>
@@ -75,12 +75,12 @@ const periodicityOptions: { value: CyclePeriodicity, label: string }[] = [
   { value: 'annual', label: 'Anual' },
 ]
 
-watch([() => financial.settings.cycleStartDate, () => financial.settings.periodicity], () => {
+watch(() => financial.settings.cycleStartDate, () => {
   settingDate.value = financial.settings.cycleStartDate
-  settingPeriodicity.value = financial.settings.periodicity
+  settingPeriodicity.value = 'monthly'
   cycleIndex.value = cycleForDate(
     financial.settings.cycleStartDate,
-    financial.settings.periodicity,
+    'monthly',
     new Date().toISOString().slice(0, 10),
   ).index
 })
@@ -187,7 +187,7 @@ async function readCsv(event: Event) {
       cardNames: financial.cards.map((item) => item.name),
       existingIds: financial.usedIds,
       cycleResolver: (date) => {
-        const resolved = cycleForDate(financial.settings.cycleStartDate, financial.settings.periodicity, date)
+        const resolved = cycleForDate(financial.settings.cycleStartDate, 'monthly', date)
         return resolved.startDate === date
       },
     })
@@ -212,7 +212,7 @@ function confirmCsvImport() {
 
 const titles: Record<string, string> = {
   cycles: 'Ciclos',
-  payables: 'Obrigações a pagar',
+  payables: 'Despesas previstas',
   operations: 'Histórico de operações',
   import: 'Importar CSV',
   settings: 'Configurações de ciclos',
@@ -241,7 +241,7 @@ const titles: Record<string, string> = {
       <template v-if="section === 'cycles'">
         <Card as="section" class="cycle-controls panel">
           <Button aria-label="Ciclo anterior" @click="cycleIndex--" variant="secondary">←</Button>
-          <h2>{{ cycle.startDate }} — {{ cycle.endDate }}</h2>
+          <h2>{{ monthlyCycleLabel(cycle.startDate) }} <small>{{ cycle.startDate }} — {{ cycle.endDate }}</small></h2>
           <Button aria-label="Próximo ciclo" @click="cycleIndex++" variant="secondary">→</Button>
         </Card>
         <Card as="section" class="panel">
@@ -256,14 +256,14 @@ const titles: Record<string, string> = {
             </li>
           </ul>
           <p>Entradas previstas: {{ formatMoney(totals.expectedIncome) }}</p>
-          <p>Obrigações previstas: {{ formatMoney(totals.expectedExpenses) }}</p>
+          <p>Gastos previstos: {{ formatMoney(totals.expectedExpenses) }}</p>
         </Card>
       </template>
 
       <template v-else-if="section === 'payables'">
         <Card as="section" class="cycle-controls panel">
           <Button aria-label="Ciclo anterior" @click="cycleIndex--" variant="secondary">←</Button>
-          <h2>{{ cycle.startDate }} — {{ cycle.endDate }}</h2>
+          <h2>{{ monthlyCycleLabel(cycle.startDate) }} <small>{{ cycle.startDate }} — {{ cycle.endDate }}</small></h2>
           <Button aria-label="Próximo ciclo" @click="cycleIndex++" variant="secondary">→</Button>
         </Card>
         <Label class="filter-label form-label">
@@ -276,7 +276,7 @@ const titles: Record<string, string> = {
           </NativeSelect>
         </Label>
         <Card as="section" v-if="!displayedPayables.length" class="panel">
-          <h2>Nenhuma obrigação neste ciclo</h2>
+          <h2>Nenhuma despesa prevista neste ciclo</h2>
           <p>Cadastre uma despesa prevista para acompanhar pagamentos.</p>
           <NuxtLink to="/finances/expenses">Cadastrar despesa</NuxtLink>
         </Card>
@@ -419,13 +419,8 @@ const titles: Record<string, string> = {
         <Card as="form" class="panel settings-form" @submit.prevent="saveSettings">
           <h2>Configurar ciclos financeiros</h2>
           <Label class="form-label">Data inicial do ciclo <DateInput v-model="settingDate" required /></Label>
-          <Label class="form-label">Periodicidade
-            <NativeSelect v-model="settingPeriodicity" class="w-full">
-              <option v-for="option in periodicityOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-            </NativeSelect>
-          </Label>
           <Button type="submit">Salvar configurações</Button>
-          <p>O dia original da data inicial é preservado em ciclos mensais e maiores.</p>
+          <p>Os ciclos são mensais. O dia original da data inicial é preservado em meses curtos.</p>
         </Card>
       </template>
 

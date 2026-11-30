@@ -28,7 +28,7 @@ describe('atomic CSV application', () => {
     expect(store.forecasts).toHaveLength(1)
     expect(store.operations).toHaveLength(1)
     expect(store.usedIds).toEqual(expect.arrayContaining([forecastId, paymentId]))
-    expect(moneyToCents(store.accountBalance(account.id, '2027-01-05'))).toBe(90_00n)
+    expect(moneyToCents(store.accountBalanceProjected(account.id, '2027-01-05'))).toBe(90_00n)
   })
 
   it('does not mutate the current state when application fails', () => {

@@ -12,10 +12,10 @@ const financial = useFinancialStore()
 const vault = useFinancialPersistence()
 const cycleIndex = ref(cycleForDate(
   financial.settings.cycleStartDate,
-  financial.settings.periodicity,
+  'monthly',
   today(),
 ).index)
-const cycle = computed(() => getCycle(financial.settings.cycleStartDate, financial.settings.periodicity, cycleIndex.value))
+const cycle = computed(() => getCycle(financial.settings.cycleStartDate, 'monthly', cycleIndex.value))
 const activeAccounts = computed(() => financial.accounts.filter((account) => account.active))
 const activeCards = computed(() => financial.cards.filter((card) => card.active))
 const payables = computed(() => getPayables(financial.$state, cycle.value.startDate))
@@ -49,10 +49,10 @@ function moveCycle(direction: -1 | 1) {
   forecastForm.cycleStartDate = cycle.value.startDate
 }
 
-watch([() => financial.settings.cycleStartDate, () => financial.settings.periodicity], () => {
+watch(() => financial.settings.cycleStartDate, () => {
   cycleIndex.value = cycleForDate(
     financial.settings.cycleStartDate,
-    financial.settings.periodicity,
+    'monthly',
     today(),
   ).index
   forecastForm.cycleStartDate = cycle.value.startDate
@@ -65,7 +65,6 @@ function createForecast() {
       description: forecastForm.description,
       amount: moneyFromDecimal(forecastForm.amount),
       cycleStartDate: forecastForm.cycleStartDate,
-      periodicity: financial.settings.periodicity,
       frequency: forecastForm.frequency,
       kind: 'expense',
       expectedDate: forecastForm.expectedDate,
@@ -139,7 +138,6 @@ function saveForecastEdit() {
       description: editDescription.value,
       amount: moneyFromDecimal(editAmount.value),
       cycleStartDate: forecast.cycleStartDate,
-      periodicity: forecast.periodicity,
       frequency: forecast.frequency,
       kind: forecast.kind,
       expectedDate: forecast.expectedDate,
@@ -175,7 +173,7 @@ function messageFor(error: unknown, fallback: string): string {
     <header class="page-header">
       <p class="eyebrow">Módulo financeiro</p>
       <h1>Despesas</h1>
-      <p>Cadastre obrigações avulsas ou por ciclo e acompanhe pagamentos parciais ou integrais.</p>
+      <p>Cadastre gastos previstos, avulsos ou recorrentes, e acompanhe os valores já realizados.</p>
     </header>
 
     <FinancialNavigation />
@@ -259,8 +257,8 @@ function messageFor(error: unknown, fallback: string): string {
       </Card>
 
       <Card as="section" class="panel">
-        <h2>Obrigações deste ciclo</h2>
-        <p v-if="!payables.length" class="hint">Não há obrigações previstas para este ciclo.</p>
+        <h2>Despesas previstas neste ciclo</h2>
+        <p v-if="!payables.length" class="hint">Não há despesas previstas para este ciclo.</p>
         <ul v-else class="payable-list">
           <li v-for="payable in payables" :key="payable.id" class="payable-item">
             <div class="payable-summary">

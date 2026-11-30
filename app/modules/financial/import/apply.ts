@@ -58,7 +58,6 @@ function addForecast(state: FinancialState, record: CsvForecastRecord, id: strin
     description: record.description,
     amount: record.amount,
     cycleStartDate: record.cycleStartDate,
-    periodicity: state.settings.periodicity,
     frequency: record.frequency === 'por_ciclo' ? 'per-cycle' : 'once',
     kind: record.type === 'receita_prevista' ? 'income' : 'expense',
     expectedDate: record.date,
@@ -85,7 +84,6 @@ function addPurchase(state: FinancialState, record: CsvPurchaseRecord, id: strin
     totalAmount: record.totalAmount,
     cardId: card.id,
     firstCycleStartDate: record.cycleStartDate,
-    periodicity: state.settings.periodicity,
     installments: [...record.installments],
     paidInstallments: record.paidInstallments,
   })
@@ -96,7 +94,7 @@ function addOperation(state: FinancialState, record: CsvOperationRecord, id: str
   const destination = record.destinationAccountName ? requireAccount(state, record.destinationAccountName) : undefined
   const card = record.cardName ? requireCard(state, record.cardName) : undefined
   const cycleStartDate = record.cycleStartDate
-    ?? cycleForDate(state.settings.cycleStartDate, state.settings.periodicity, record.date).startDate
+    ?? cycleForDate(state.settings.cycleStartDate, 'monthly', record.date).startDate
   parseIsoDate(cycleStartDate)
 
   const forecast = record.reference ? state.forecasts.find((item) => item.id === record.reference) : undefined
@@ -116,6 +114,8 @@ function addOperation(state: FinancialState, record: CsvOperationRecord, id: str
     destinationAccountId: destination?.id,
     cardId: card?.id,
     forecastId: forecast?.id,
+    invoiceCycleStartDate: record.invoiceCycleStartDate,
+    liquidation: record.liquidation === 'parcial' ? 'partial' : record.liquidation === 'completa' ? 'complete' : undefined,
   }
 
   switch (record.type) {
@@ -137,7 +137,8 @@ function addOperation(state: FinancialState, record: CsvOperationRecord, id: str
       break
     case 'pagamento_fatura':
       if (!account || !card) throw new Error('O pagamento de fatura exige uma conta e um cartão.')
-      if (compareMoney(cardObligationAt(state, card.id, cycleStartDate), record.amount) !== 0) {
+      const invoiceCycle = record.invoiceCycleStartDate ?? cycleStartDate
+      if (compareMoney(cardObligationAt(state, card.id, invoiceCycle), record.amount) !== 0) {
         throw new Error('O pagamento da fatura deve ser integral.')
       }
       operation.type = 'card-payment'

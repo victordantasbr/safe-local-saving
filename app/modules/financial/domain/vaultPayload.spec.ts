@@ -13,7 +13,7 @@ describe('encrypted app payload', () => {
   it('migrates legacy note-only and financial-only payloads', () => {
     const notesOnly = restoreEncryptedAppPayload({ notes: [{ id: 'note-1', text: 'Legacy' }] })
     expect(notesOnly.notes).toEqual([{ id: 'note-1', text: 'Legacy' }])
-    expect(notesOnly.financial.version).toBe(1)
+    expect(notesOnly.financial.version).toBe(2)
 
     const financeOnly = restoreEncryptedAppPayload(createInitialFinancialState('2025-01-31'))
     expect(financeOnly.notes).toEqual([])

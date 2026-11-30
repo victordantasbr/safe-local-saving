@@ -66,12 +66,91 @@ describe('financial projections and reconciliation', () => {
       accountId: first.id,
       destinationAccountId: second.id,
     })
+    store.recordReceipt({
+      description: 'Renda extra',
+      amount: moneyFromDecimal('7.00'),
+      date: '2025-03-10',
+      cycleStartDate: '2025-03-01',
+      accountId: first.id,
+    })
 
-    expect(moneyToCents(store.accountBalance(first.id, '2025-03-01'))).toBe(150_00n)
-    expect(moneyToCents(store.accountBalance(second.id, '2025-03-01'))).toBe(10_00n)
+    expect(moneyToCents(store.accountBalanceProjected(first.id, '2025-03-01'))).toBe(157_00n)
+    expect(moneyToCents(store.accountBalanceProjected(second.id, '2025-03-01'))).toBe(10_00n)
     expect(cycleTotals(store.$state, '2025-03-01')).toMatchObject({
       expectedIncome: moneyFromDecimal('20.00'),
       expectedExpenses: moneyFromDecimal('0.00'),
+      received: moneyFromDecimal('7.00'),
+    })
+  })
+
+  it('compares all forecast expenses with realized cash and card spending without counting invoice payment twice', () => {
+    const store = useFinancialStore()
+    const account = store.addAccount({ name: 'Conta', initialBalance: moneyFromDecimal('100.00') })
+    const card = store.addCard({ name: 'Cartão' })
+    const cashForecast = store.addForecast({
+      description: 'Conta de luz',
+      amount: moneyFromDecimal('10.00'),
+      cycleStartDate: '2025-01-01',
+      frequency: 'once',
+      kind: 'expense',
+      paymentMethod: 'cash',
+      accountId: account.id,
+    })
+    const cardForecast = store.addForecast({
+      description: 'Plano',
+      amount: moneyFromDecimal('20.00'),
+      cycleStartDate: '2025-01-01',
+      frequency: 'once',
+      kind: 'expense',
+      paymentMethod: 'card',
+      cardId: card.id,
+    })
+    store.recordPayment({
+      description: 'Conta de luz',
+      amount: moneyFromDecimal('10.00'),
+      date: '2025-01-05',
+      cycleStartDate: '2025-01-01',
+      method: 'cash',
+      accountId: account.id,
+      forecastId: cashForecast.id,
+    })
+    store.recordPayment({
+      description: 'Plano',
+      amount: moneyFromDecimal('20.00'),
+      date: '2025-01-06',
+      cycleStartDate: '2025-01-01',
+      method: 'card',
+      cardId: card.id,
+      forecastId: cardForecast.id,
+    })
+    store.addCardPurchase({
+      description: 'Compra avulsa',
+      amount: moneyFromDecimal('5.00'),
+      date: '2025-01-07',
+      cycleStartDate: '2025-01-01',
+      cardId: card.id,
+    })
+    store.addCardPurchase({
+      description: 'Compra parcelada',
+      amount: moneyFromDecimal('24.00'),
+      date: '2025-01-08',
+      cycleStartDate: '2025-01-01',
+      cardId: card.id,
+      installments: 4,
+      paidInstallments: 1,
+    })
+    store.payCardInvoice({
+      description: 'Pagamento da fatura',
+      amount: moneyFromDecimal('25.00'),
+      date: '2025-01-20',
+      cycleStartDate: '2025-01-01',
+      accountId: account.id,
+      cardId: card.id,
+    })
+
+    expect(cycleTotals(store.$state, '2025-01-01')).toMatchObject({
+      expectedExpenses: moneyFromDecimal('30.00'),
+      realizedExpenses: moneyFromDecimal('41.00'),
     })
   })
 })

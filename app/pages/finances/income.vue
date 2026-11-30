@@ -12,10 +12,10 @@ const financial = useFinancialStore()
 const vault = useFinancialPersistence()
 const cycleIndex = ref(cycleForDate(
   financial.settings.cycleStartDate,
-  financial.settings.periodicity,
+  'monthly',
   today(),
 ).index)
-const cycle = computed(() => getCycle(financial.settings.cycleStartDate, financial.settings.periodicity, cycleIndex.value))
+const cycle = computed(() => getCycle(financial.settings.cycleStartDate, 'monthly', cycleIndex.value))
 const activeAccounts = computed(() => financial.accounts.filter((account) => account.active))
 const forecasts = computed(() => financial.forecasts.filter((forecast) =>
   forecast.active
@@ -60,10 +60,10 @@ const settlements = computed(() => {
   })
 })
 
-watch([() => financial.settings.cycleStartDate, () => financial.settings.periodicity], () => {
+watch(() => financial.settings.cycleStartDate, () => {
   cycleIndex.value = cycleForDate(
     financial.settings.cycleStartDate,
-    financial.settings.periodicity,
+    'monthly',
     today(),
   ).index
   forecastForm.cycleStartDate = cycle.value.startDate
@@ -81,7 +81,6 @@ function createForecast() {
       description: forecastForm.description,
       amount: moneyFromDecimal(forecastForm.amount),
       cycleStartDate: forecastForm.cycleStartDate,
-      periodicity: financial.settings.periodicity,
       frequency: forecastForm.frequency,
       kind: 'income',
       expectedDate: forecastForm.expectedDate,
@@ -143,7 +142,6 @@ function saveForecastEdit() {
       description: editDescription.value,
       amount: moneyFromDecimal(editAmount.value),
       cycleStartDate: forecast.cycleStartDate,
-      periodicity: forecast.periodicity,
       frequency: forecast.frequency,
       kind: forecast.kind,
       expectedDate: forecast.expectedDate,

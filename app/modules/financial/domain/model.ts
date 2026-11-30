@@ -5,7 +5,8 @@ import { assertUniqueUuidV7 } from './uuid'
 
 export interface FinancialSettings {
   cycleStartDate: string
-  periodicity: CyclePeriodicity
+  /** @deprecated ciclos são sempre mensais; mantido apenas para compatibilidade binária. */
+  periodicity?: CyclePeriodicity
 }
 
 export interface FinancialAccount {
@@ -19,6 +20,8 @@ export interface FinancialCard {
   id: string
   name: string
   active: boolean
+  availableLimit?: Money
+  maximumLimit?: Money
 }
 
 export interface Forecast {
@@ -26,7 +29,6 @@ export interface Forecast {
   description: string
   amount: Money
   cycleStartDate: string
-  periodicity: CyclePeriodicity
   frequency: 'once' | 'per-cycle'
   kind: 'income' | 'expense'
   expectedDate?: string
@@ -34,6 +36,8 @@ export interface Forecast {
   accountId?: string
   cardId?: string
   active: boolean
+  endCycleStartDate?: string
+  cancelledOccurrences?: string[]
 }
 
 export interface FinancialOperation {
@@ -42,12 +46,18 @@ export interface FinancialOperation {
   amount: Money
   date: string
   cycleStartDate: string
-  type: 'receipt' | 'payment' | 'card-purchase' | 'card-payment' | 'transfer' | 'adjustment'
+  type: 'receipt' | 'payment' | 'card-purchase' | 'card-payment' | 'card-credit' | 'transfer' | 'adjustment'
   accountId?: string
   destinationAccountId?: string
   cardId?: string
   forecastId?: string
   purchaseId?: string
+  status?: 'active' | 'cancelled'
+  cancelledAt?: string
+  cancellationReason?: string
+  replacementId?: string
+  invoiceCycleStartDate?: string
+  liquidation?: 'partial' | 'complete'
 }
 
 export interface InstallmentPurchase {
@@ -56,13 +66,15 @@ export interface InstallmentPurchase {
   totalAmount: Money
   cardId: string
   firstCycleStartDate: string
-  periodicity: CyclePeriodicity
   installments: Money[]
   paidInstallments: number
+  status?: 'active' | 'cancelled'
+  cancelledAt?: string
+  cancellationReason?: string
 }
 
 export interface FinancialState {
-  version: 1
+  version: 2
   settings: FinancialSettings
   accounts: FinancialAccount[]
   cards: FinancialCard[]
@@ -75,8 +87,8 @@ export interface FinancialState {
 
 export function createInitialFinancialState(today = new Date().toISOString().slice(0, 10)): FinancialState {
   return {
-    version: 1,
-    settings: { cycleStartDate: today, periodicity: 'monthly' },
+    version: 2,
+    settings: { cycleStartDate: today },
     accounts: [],
     cards: [],
     forecasts: [],
@@ -93,7 +105,7 @@ export function validateFinancialState(value: unknown): FinancialState {
   }
   const state = value as Record<string, unknown>
   if (
-    state.version !== 1
+    (state.version !== 1 && state.version !== 2)
     || !state.settings
     || typeof state.settings !== 'object'
     || Array.isArray(state.settings)
@@ -108,13 +120,11 @@ export function validateFinancialState(value: unknown): FinancialState {
     throw new Error('Versão ou estrutura do estado financeiro incompatível.')
   }
   const settings = state.settings as Record<string, unknown>
-  const periodicities: CyclePeriodicity[] = ['weekly', 'biweekly', 'monthly', 'bimonthly', 'quarterly', 'semiannual', 'annual']
-  if (
-    typeof settings.cycleStartDate !== 'string'
-    || typeof settings.periodicity !== 'string'
-    || !periodicities.includes(settings.periodicity as CyclePeriodicity)
-  ) {
+  if (typeof settings.cycleStartDate !== 'string') {
     throw new Error('Configuração de ciclos inválida.')
+  }
+  if (typeof settings.periodicity === 'string' && settings.periodicity !== 'monthly') {
+    throw new Error('Periodicidade antiga incompatível; migração mensal obrigatória.')
   }
   parseIsoDate(settings.cycleStartDate)
 
@@ -184,10 +194,9 @@ export function validateFinancialState(value: unknown): FinancialState {
     if (!cardIds.has(purchase.cardId)) throw new Error('Compra referencia um cartão inexistente.')
   }
   return {
-    version: 1,
+    version: 2,
     settings: {
       cycleStartDate: settings.cycleStartDate,
-      periodicity: settings.periodicity as CyclePeriodicity,
     },
     accounts,
     cards,
@@ -218,7 +227,19 @@ function validateCards(values: unknown[]): FinancialCard[] {
     if (!isRecord(value) || !isString(value.id) || !isString(value.name) || !isBoolean(value.active)) {
       throw new Error('Cartão financeiro inválido.')
     }
-    return { id: value.id.toLowerCase(), name: value.name, active: value.active }
+    const availableLimit = value.availableLimit !== undefined
+      ? (isString(value.availableLimit) ? moneyFromCents(value.availableLimit) : (() => { throw new Error('Limite disponível inválido.') })())
+      : undefined
+    const maximumLimit = value.maximumLimit !== undefined
+      ? (isString(value.maximumLimit) ? moneyFromCents(value.maximumLimit) : (() => { throw new Error('Limite contratado inválido.') })())
+      : undefined
+    return {
+      id: value.id.toLowerCase(),
+      name: value.name,
+      active: value.active,
+      availableLimit,
+      maximumLimit,
+    }
   })
 }
 
@@ -256,7 +277,6 @@ function validateForecasts(values: unknown[]): Forecast[] {
       description: value.description,
       amount: moneyFromCents(value.amount),
       cycleStartDate: value.cycleStartDate,
-      periodicity: parsePeriodicity(value.periodicity),
       frequency: value.frequency as Forecast['frequency'],
       kind: value.kind as Forecast['kind'],
       expectedDate: value.expectedDate as string | undefined,
@@ -264,6 +284,10 @@ function validateForecasts(values: unknown[]): Forecast[] {
       accountId: typeof value.accountId === 'string' ? value.accountId.toLowerCase() : undefined,
       cardId: typeof value.cardId === 'string' ? value.cardId.toLowerCase() : undefined,
       active: value.active,
+      endCycleStartDate: typeof value.endCycleStartDate === 'string' ? value.endCycleStartDate : undefined,
+      cancelledOccurrences: Array.isArray(value.cancelledOccurrences)
+        ? value.cancelledOccurrences.filter((item): item is string => typeof item === 'string')
+        : undefined,
     }
   })
 }
@@ -277,7 +301,7 @@ function validateOperations(values: unknown[]): FinancialOperation[] {
       || !isString(value.amount)
       || !isString(value.date)
       || !isString(value.cycleStartDate)
-      || !['receipt', 'payment', 'card-purchase', 'card-payment', 'transfer', 'adjustment'].includes(String(value.type))
+      || !['receipt', 'payment', 'card-purchase', 'card-payment', 'card-credit', 'transfer', 'adjustment'].includes(String(value.type))
     ) throw new Error('Operação financeira inválida.')
     parseIsoDate(value.date)
     parseIsoDate(value.cycleStartDate)
@@ -296,7 +320,7 @@ function validateOperations(values: unknown[]): FinancialOperation[] {
     }
     const amount = moneyFromCents(value.amount)
     if (value.type !== 'adjustment' && BigInt(amount) <= 0n) throw new Error('O valor da operação deve ser positivo.')
-    const refs: Pick<FinancialOperation, 'accountId' | 'destinationAccountId' | 'cardId' | 'forecastId' | 'purchaseId'> = {}
+    const refs: Partial<Pick<FinancialOperation, 'accountId' | 'destinationAccountId' | 'cardId' | 'forecastId' | 'purchaseId' | 'replacementId'>> = {}
     if (value.accountId !== undefined) {
       if (!isString(value.accountId)) throw new Error('Referência de conta inválida.')
       refs.accountId = value.accountId.toLowerCase()
@@ -317,6 +341,24 @@ function validateOperations(values: unknown[]): FinancialOperation[] {
       if (!isString(value.purchaseId)) throw new Error('Referência de compra inválida.')
       refs.purchaseId = value.purchaseId.toLowerCase()
     }
+    if (value.replacementId !== undefined) {
+      if (!isString(value.replacementId)) throw new Error('Referência de substituição inválida.')
+      refs.replacementId = value.replacementId.toLowerCase()
+    }
+    const status = value.status === undefined ? 'active' : value.status
+    if (status !== 'active' && status !== 'cancelled') throw new Error('Situação da operação inválida.')
+    if (status === 'cancelled' && (!isString(value.cancelledAt) || !isString(value.cancelledAt))) {
+      // cancelledAt is validated below when ISO date/time is not required to match YYYY-MM-DD.
+    }
+    if (value.cancelledAt !== undefined && !isString(value.cancelledAt)) throw new Error('Data de cancelamento inválida.')
+    if (value.cancellationReason !== undefined && !isString(value.cancellationReason)) throw new Error('Motivo de cancelamento inválido.')
+    if (value.invoiceCycleStartDate !== undefined) {
+      if (!isString(value.invoiceCycleStartDate)) throw new Error('Ciclo da fatura inválido.')
+      parseIsoDate(value.invoiceCycleStartDate)
+    }
+    if (value.liquidation !== undefined && value.liquidation !== 'partial' && value.liquidation !== 'complete') {
+      throw new Error('Liquidação inválida.')
+    }
     return {
       id: value.id.toLowerCase(),
       description: value.description,
@@ -324,6 +366,11 @@ function validateOperations(values: unknown[]): FinancialOperation[] {
       date: value.date,
       cycleStartDate: value.cycleStartDate,
       type: value.type as FinancialOperation['type'],
+      status: status as 'active' | 'cancelled',
+      cancelledAt: typeof value.cancelledAt === 'string' ? value.cancelledAt : undefined,
+      cancellationReason: typeof value.cancellationReason === 'string' ? value.cancellationReason : undefined,
+      invoiceCycleStartDate: typeof value.invoiceCycleStartDate === 'string' ? value.invoiceCycleStartDate : undefined,
+      liquidation: typeof value.liquidation === 'string' ? value.liquidation as 'partial' | 'complete' : undefined,
       ...refs,
     }
   })
@@ -357,9 +404,11 @@ function validatePurchases(values: unknown[]): InstallmentPurchase[] {
       totalAmount,
       cardId: value.cardId.toLowerCase(),
       firstCycleStartDate: value.firstCycleStartDate,
-      periodicity: parsePeriodicity(value.periodicity),
       installments,
       paidInstallments: value.paidInstallments as number,
+      status: value.status === 'cancelled' ? 'cancelled' : 'active',
+      cancelledAt: typeof value.cancelledAt === 'string' ? value.cancelledAt : undefined,
+      cancellationReason: typeof value.cancellationReason === 'string' ? value.cancellationReason : undefined,
     }
   })
 }

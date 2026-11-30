@@ -49,6 +49,8 @@ export interface CsvOperationRecord {
   destinationAccountName?: string
   cardName?: string
   reference?: string
+  invoiceCycleStartDate?: string
+  liquidation?: 'parcial' | 'completa'
 }
 
 export interface CsvPurchaseRecord {
@@ -223,8 +225,14 @@ export function parseAndValidateCsv(text: string, context: CsvImportContext = {}
   if (!parsed.header) {
     addError(1, 0, 'O arquivo está vazio ou não contém cabeçalho.')
   } else {
-    const headerMatch = parsed.header.length === CSV_HEADER.length
-      && CSV_HEADER.every((name, index) => parsed.header![index] === name)
+    const evolutionHeader = parsed.header.length === 17
+      && parsed.header.slice(0, 14).every((name, index) => name === CSV_HEADER[index])
+      && parsed.header[14] === 'ciclo_fatura_inicio'
+      && parsed.header[15] === 'limite_disponivel'
+      && parsed.header[16] === 'liquidacao'
+    const headerMatch = (parsed.header.length === CSV_HEADER.length
+      && CSV_HEADER.every((name, index) => parsed.header![index] === name))
+      || evolutionHeader
     if (!headerMatch) {
       for (let index = 0; index < CSV_HEADER.length; index++) {
         if (parsed.header[index] !== CSV_HEADER[index]) {
@@ -265,8 +273,9 @@ export function parseAndValidateCsv(text: string, context: CsvImportContext = {}
 
   for (const row of parsed.rows) {
     const rowNumber = row.line
+    const evolutionRow = parsed.header?.length === 17
     const get = (index: number) => (row.fields[index] ?? '').trim()
-    if (row.fields.length !== CSV_HEADER.length) {
+    if (row.fields.length !== CSV_HEADER.length && !(evolutionRow && row.fields.length === 17)) {
       addError(rowNumber, Math.min(row.fields.length, CSV_HEADER.length - 1),
         `A linha deve conter exatamente ${CSV_HEADER.length} campos; encontrados ${row.fields.length}.`)
       continue
@@ -274,6 +283,8 @@ export function parseAndValidateCsv(text: string, context: CsvImportContext = {}
 
     const [id, rawType, description, rawAmount, date, cycle, frequencyRaw, methodRaw,
       account, destination, card, parcelasRaw, paidRaw, referenceRaw] = row.fields.map((value) => value.trim())
+    const evolutionFields = evolutionRow ? row.fields.map((value) => value.trim()) : null
+    const invoiceCycle = evolutionFields?.[14] ?? ''
 
     const type = rawType as CsvImportLineType
     let valid = true
@@ -375,6 +386,8 @@ export function parseAndValidateCsv(text: string, context: CsvImportContext = {}
     } else if (type === 'pagamento_fatura') {
       validateDate(date, 4, true, 'A data_operacao')
       validateCycle(false)
+      if (evolutionRow && !invoiceCycle) invalid(14, 'ciclo_fatura_inicio é obrigatório no pagamento de fatura.')
+      else if (invoiceCycle && !dateValid(invoiceCycle)) invalid(14, 'Ciclo da fatura inválido; use o formato ISO YYYY-MM-DD.')
       if (!account) invalid(8, 'A conta é obrigatória.')
       else if (!accounts.has(account)) invalid(8, 'A conta referenciada não existe.')
       if (!card) invalid(10, 'O cartão é obrigatório.')
@@ -437,6 +450,10 @@ export function parseAndValidateCsv(text: string, context: CsvImportContext = {}
           paymentMethod: method, accountName: account || undefined,
           destinationAccountName: destination || undefined, cardName: card || undefined,
           reference: referenceRaw.toLowerCase() || undefined,
+          invoiceCycleStartDate: evolutionFields?.[14] || undefined,
+          liquidation: evolutionFields?.[16] === 'parcial' ? 'parcial'
+            : evolutionFields?.[16] === 'completa' ? 'completa'
+            : undefined,
         })
       }
     }
